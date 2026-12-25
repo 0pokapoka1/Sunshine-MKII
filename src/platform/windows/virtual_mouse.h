@@ -3,8 +3,8 @@
  * @brief Zako Virtual Mouse client interface.
  *
  * Communicates with the UMDF virtual mouse driver via standard HID output reports.
- * When the driver is not available, provides a no-op fallback (caller should
- * use SendInput as fallback).
+ * When the driver is not available, operations fail cleanly so Sunshine can
+ * route input through its existing virtual mouse backend.
  */
 // Client interface adapted from Apollo's GPL-3.0 Zako integration; see third_party/notices/ZakoVirtualMouse.md.
 #pragma once
@@ -43,7 +43,7 @@ namespace platf {
                               bool release);
 
       bool
-      should_sendinput_button_release(
+      should_fallback_button_release(
         bool fallback_was_pressed,
         bool zako_was_pressed,
         bool zako_release_sent);
