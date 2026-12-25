@@ -491,6 +491,7 @@ if ($Action -eq "install") {
     $uninstallVmouseScript = Join-Path $RootDir "scripts\vmouse\uninstall-vmouse.bat"
     $uninstallVmouseResult = Invoke-ScriptIfExist `
         -ScriptPath $uninstallVmouseScript `
+        -Arguments "/NoRestart" `
         -Description "Removing Zako Virtual Mouse driver" `
         -Emoji "🖱️"
     if ($uninstallVmouseResult -ne 0) {
