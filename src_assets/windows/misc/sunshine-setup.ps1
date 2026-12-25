@@ -286,7 +286,7 @@ if ($Action -eq "install") {
         -Color "Yellow"
     Write-Information ""
 
-    $totalSteps = 6
+    $totalSteps = 7
     $currentStep = 0
 
     # Reset permissions on the install directory
@@ -396,7 +396,34 @@ if ($Action -eq "install") {
         -Emoji "🛡️"
     Write-Information ""
 
-    # 4. Install service
+    # 4. Stage and install the signed Zako Virtual Mouse driver before starting SunshineService.
+    $currentStep++
+    Write-Progress `
+        -Activity "Installing Sunshine" `
+        -Status "Installing Zako Virtual Mouse driver" `
+        -PercentComplete (($currentStep / $totalSteps) * 100)
+    $stageVmouseScript = Join-Path $RootDir "scripts\vmouse\stage-vmouse-payload.bat"
+    $installVmouseScript = Join-Path $RootDir "scripts\vmouse\install-vmouse.bat"
+    if (Test-Path -LiteralPath $stageVmouseScript) {
+        $stageVmouseResult = Invoke-ScriptIfExist `
+            -ScriptPath $stageVmouseScript `
+            -Description "Staging verified Zako driver files" `
+            -Emoji "🖱️"
+        if ($stageVmouseResult -eq 0) {
+            $installVmouseResult = Invoke-ScriptIfExist `
+                -ScriptPath $installVmouseScript `
+                -Description "Installing Zako Virtual Mouse driver" `
+                -Emoji "🖱️"
+            if ($installVmouseResult -ne 0) {
+                Write-LogMessage -Message "Zako driver installation failed (exit code $installVmouseResult); Sunshine will retain its existing mouse fallback." -Level "Warning"
+            }
+        } else {
+            Write-LogMessage -Message "Zako driver payload staging failed (exit code $stageVmouseResult); Sunshine will retain its existing mouse fallback." -Level "Warning"
+        }
+    }
+    Write-Information ""
+
+    # 5. Install service
     $currentStep++
     Write-Progress `
         -Activity "Installing Sunshine" `
@@ -409,7 +436,7 @@ if ($Action -eq "install") {
         -Emoji "⚡"
     Write-Information ""
 
-    # 5. Configure autostart
+    # 6. Configure autostart
     $currentStep++
     Write-Progress `
         -Activity "Installing Sunshine" `
@@ -448,7 +475,7 @@ if ($Action -eq "install") {
         -Color "Yellow"
     Write-Information ""
 
-    $totalSteps = 4
+    $totalSteps = 5
     $currentStep = 0
 
     # 1. Delete firewall rules
@@ -464,7 +491,23 @@ if ($Action -eq "install") {
         -Emoji "🛡️"
     Write-Information ""
 
-    # 2. Uninstall service
+    # 2. Remove the Zako Virtual Mouse device and package before deleting the host service.
+    $currentStep++
+    Write-Progress `
+        -Activity "Uninstalling Sunshine" `
+        -Status "Removing Zako Virtual Mouse driver" `
+        -PercentComplete (($currentStep / $totalSteps) * 100)
+    $uninstallVmouseScript = Join-Path $RootDir "scripts\vmouse\uninstall-vmouse.bat"
+    $uninstallVmouseResult = Invoke-ScriptIfExist `
+        -ScriptPath $uninstallVmouseScript `
+        -Description "Removing Zako Virtual Mouse driver" `
+        -Emoji "🖱️"
+    if ($uninstallVmouseResult -ne 0) {
+        Write-LogMessage -Message "Zako driver cleanup did not complete (exit code $uninstallVmouseResult); its retained files were left for safe recovery." -Level "Warning"
+    }
+    Write-Information ""
+
+    # 3. Uninstall service
     $currentStep++
     Write-Progress `
         -Activity "Uninstalling Sunshine" `
@@ -477,7 +520,7 @@ if ($Action -eq "install") {
         -Emoji "⚡"
     Write-Information ""
 
-    # 3. Restore NVIDIA preferences
+    # 4. Restore NVIDIA preferences
     $currentStep++
     Write-Progress `
         -Activity "Uninstalling Sunshine" `
@@ -489,7 +532,7 @@ if ($Action -eq "install") {
         -Emoji "🎮"
     Write-Information ""
 
-    # 4. Update PATH (remove)
+    # 5. Update PATH (remove)
     $currentStep++
     Write-Progress `
         -Activity "Uninstalling Sunshine" `

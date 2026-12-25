@@ -4,4 +4,6 @@ The Windows HID client implementation in `src/platform/windows/virtual_mouse.cpp
 
 Upstream driver project: https://github.com/AlkaidLab/ZakoVirtualMouse
 
-The Zako Virtual Mouse driver is a separate component from this client-side source. This repository does not modify the driver binary, its signature, or its proprietary notices.
+The separately distributed Zako Virtual Mouse v1.3.2 driver is proprietary binary software. Its upstream license permits redistribution of the unmodified pre-built binary with a host software package. The INF, CAT, CER, and DLL files are downloaded from the upstream release and SHA-256 verified during the Windows AMD64 build. No driver binary, signature, or proprietary notice is modified.
+
+The installer helper nefcon v1.18.74 is distributed under the MIT License; its license is included in the installer.

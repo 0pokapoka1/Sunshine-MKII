@@ -3,6 +3,7 @@
  * @brief Definitions for cryptography functions.
  */
 // lib includes
+#include <openssl/opensslv.h>
 #include <openssl/pem.h>
 #include <openssl/rsa.h>
 
@@ -414,7 +415,11 @@ namespace crypto {
 
     return {
       reinterpret_cast<const char *>(ASN1_STRING_get0_data(asn1)),
+#if OPENSSL_VERSION_NUMBER >= 0x40100000L
+      ASN1_STRING_get_length(asn1)
+#else
       static_cast<std::size_t>(ASN1_STRING_length(asn1))
+#endif
     };
   }
 
