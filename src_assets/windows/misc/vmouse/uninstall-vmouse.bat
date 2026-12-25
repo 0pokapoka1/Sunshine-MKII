@@ -154,6 +154,20 @@ if errorlevel 1 (
     goto :restart_service
 )
 
+rem Remove only the exact Zako signing certificate installed by this package.
+rem This runs after all Zako device nodes and DriverStore packages are gone;
+rem unrelated certificates are never selected by subject or display name.
+set "VMOUSE_CERT=!DIST_DIR!\ZakoVirtualMouse.cer"
+if exist "!VMOUSE_CERT!" (
+    set "VMOUSE_CERT_PATH=!VMOUSE_CERT!"
+    powershell -NoProfile -Command "$ErrorActionPreference = 'Stop'; try { $cert = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new($env:VMOUSE_CERT_PATH); foreach ($storeName in @('Root','TrustedPublisher')) { $storePath = 'Cert:\\LocalMachine\\' + $storeName; $matches = @(Get-ChildItem -LiteralPath $storePath -ErrorAction Stop | Where-Object { $_.Thumbprint -eq $cert.Thumbprint }); foreach ($match in $matches) { Remove-Item -LiteralPath ($storePath + '\\' + $match.Thumbprint) -Force -ErrorAction Stop } }; exit 0 } catch { Write-Error $_; exit 1 }"
+    if errorlevel 1 (
+        echo ERROR: Could not remove the exact Zako signing certificate from LocalMachine trust stores.
+        echo        Driver cleanup succeeded, but certificate cleanup needs attention.
+        set "UNINSTALL_RESULT=2"
+    )
+)
+
 rem Remove payload, any interrupted staging directory, and preserved backup
 rem only after device and DriverStore cleanup have been verified.
 for %%D in ("!DIST_DIR!" "!STAGING_DIR!" "!BACKUP_DIR!" "!PERSISTENT_STAGING_DIR!" "!PERSISTENT_BACKUP_DIR!") do (
