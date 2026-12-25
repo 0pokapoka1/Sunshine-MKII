@@ -57,26 +57,8 @@ if not exist "%NEFCON%" (
     exit /b 1
 )
 
-rem If payload staging was unavailable during Sunshine installation, preserve the
-rem packaged nefcon executable now. The driver may outlive Sunshine, so its later
-rem removal must not depend on the original application install directory.
-if not exist "%PAYLOAD_ROOT%\" mkdir "%PAYLOAD_ROOT%" >nul 2>&1
-if not exist "%PAYLOAD_ROOT%\" (
-    echo ERROR: Could not create the persistent Zako payload directory.
-    exit /b 54
-)
-if /I not "%NEFCON%"=="%PAYLOAD_ROOT%\nefconw.exe" (
-    copy /Y "%NEFCON%" "%PAYLOAD_ROOT%\nefconw.exe" >nul
-    if errorlevel 1 (
-        echo ERROR: Could not preserve nefconw.exe in persistent storage.
-        exit /b 54
-    )
-)
-set "NEFCON=%PAYLOAD_ROOT%\nefconw.exe"
-if not exist "%NEFCON%" (
-    echo ERROR: Persistent nefconw.exe could not be verified.
-    exit /b 54
-)
+rem Use the bundled nefcon executable for checks. Copy it to persistent storage
+rem only after the Windows Test Signing prerequisite has been verified.
 
 rem Enable delayed expansion only after resolving paths, so literal ! characters
 rem in the Sunshine install directory are preserved during path discovery.
@@ -151,6 +133,25 @@ if "!TESTSIGNING_ENABLED!" NEQ "1" (
     echo        Enable Test Signing manually and restart Windows before installing this driver.
     echo        This installer will not change BCD, Secure Boot, or boot security settings.
     exit /b 49
+)
+
+rem Preserve nefcon outside the application tree only when driver installation is permitted.
+if not exist "!PAYLOAD_ROOT!\" mkdir "!PAYLOAD_ROOT!" >nul 2>&1
+if not exist "!PAYLOAD_ROOT!\" (
+    echo ERROR: Could not create the persistent Zako payload directory.
+    exit /b 54
+)
+if /I not "!NEFCON!"=="!PAYLOAD_ROOT!\nefconw.exe" (
+    copy /Y "!NEFCON!" "!PAYLOAD_ROOT!\nefconw.exe" >nul
+    if errorlevel 1 (
+        echo ERROR: Could not preserve nefconw.exe in persistent storage.
+        exit /b 54
+    )
+)
+set "NEFCON=!PAYLOAD_ROOT!\nefconw.exe"
+if not exist "!NEFCON!" (
+    echo ERROR: Persistent nefconw.exe could not be verified.
+    exit /b 54
 )
 
 rem Skip expensive PnP and DriverStore cleanup on a clean installation.
