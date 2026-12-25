@@ -160,7 +160,7 @@ rem unrelated certificates are never selected by subject or display name.
 set "VMOUSE_CERT=!DIST_DIR!\ZakoVirtualMouse.cer"
 if exist "!VMOUSE_CERT!" (
     set "VMOUSE_CERT_PATH=!VMOUSE_CERT!"
-    powershell -NoProfile -Command "$ErrorActionPreference = 'Stop'; try { $cert = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new($env:VMOUSE_CERT_PATH); foreach ($storeName in @('Root','TrustedPublisher')) { $storePath = 'Cert:\\LocalMachine\\' + $storeName; $matches = @(Get-ChildItem -LiteralPath $storePath -ErrorAction Stop | Where-Object { $_.Thumbprint -eq $cert.Thumbprint }); foreach ($match in $matches) { Remove-Item -LiteralPath ($storePath + '\\' + $match.Thumbprint) -Force -ErrorAction Stop } }; exit 0 } catch { Write-Error $_; exit 1 }"
+    powershell -NoProfile -Command "$ErrorActionPreference = 'Stop'; try { $cert = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new($env:VMOUSE_CERT_PATH); foreach ($storeName in @('Root','TrustedPublisher')) { $storePath = 'Cert:\LocalMachine\' + $storeName; $matches = @(Get-ChildItem -LiteralPath $storePath -ErrorAction Stop | Where-Object { $_.Thumbprint -eq $cert.Thumbprint }); foreach ($match in $matches) { Remove-Item -LiteralPath ($storePath + '\' + $match.Thumbprint) -Force -ErrorAction Stop } }; exit 0 } catch { Write-Error $_; exit 1 }"
     if errorlevel 1 (
         echo ERROR: Could not remove the exact Zako signing certificate from LocalMachine trust stores.
         echo        Driver cleanup succeeded, but certificate cleanup needs attention.
