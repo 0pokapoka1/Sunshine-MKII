@@ -1,0 +1,17 @@
+name: Zako Windows Validation
+
+on:
+  push:
+    branches:
+      - feature/zako-minimal
+
+permissions: {}
+
+jobs:
+  windows:
+    name: Windows AMD64 and ARM64
+    uses: ./.github/workflows/ci-windows.yml
+    with:
+      publish_release: 'false'
+      release_commit: ${{ github.sha }}
+      release_version: '0.0.0-zako-validation'
