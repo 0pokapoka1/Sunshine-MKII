@@ -14,6 +14,11 @@ if(CMAKE_SYSTEM_PROCESSOR MATCHES "ARM64")
     list(APPEND SUNSHINE_COMPILE_OPTIONS -Wno-dll-attribute-on-redeclaration)  # Boost
     list(APPEND SUNSHINE_COMPILE_OPTIONS -Wno-unknown-warning-option)  # ViGEmClient
     list(APPEND SUNSHINE_COMPILE_OPTIONS -Wno-unused-variable)  # Boost
+    if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+        # Boost/libc++ headers trigger pragma-clang-attribute diagnostics on Clang ARM64.
+        # Keep -Werror enabled for all other warning categories.
+        list(APPEND SUNSHINE_COMPILE_OPTIONS -Wno-error=pragma-clang-attribute)
+    endif()
 
     # Qt's static qwindows plugin and MinGW's Windowsapp import library both provide the
     # UiaRaiseNotificationEvent import thunk on ARM64. Keep both required libraries while

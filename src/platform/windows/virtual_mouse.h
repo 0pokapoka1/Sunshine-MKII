@@ -2,7 +2,7 @@
  * @file src/platform/windows/virtual_mouse.h
  * @brief Zako Virtual Mouse client interface.
  *
- * Communicates with the UMDF virtual mouse driver via standard HID output reports.
+ * Communicates with the UMDF virtual mouse driver via standard HID feature reports.
  * When the driver is not available, operations fail cleanly so Sunshine can
  * route input through its existing virtual mouse backend.
  */
@@ -18,14 +18,20 @@
 namespace platf {
   namespace vmouse {
 
-    // Button flags (same as VMOUSE_BUTTON_* in vmouse_shared.h)
-    // Named BTN_* to avoid collision with Windows BUTTON_LEFT/MIDDLE/RIGHT macros
+    // Button flags (same as VMOUSE_BUTTON_* in vmouse_shared.h).
+    // Named BTN_* to avoid collision with Windows BUTTON_LEFT/MIDDLE/RIGHT macros.
+    /** @brief Bit flag for the left mouse button. */
     constexpr uint8_t BTN_LEFT = 0x01;
+    /** @brief Bit flag for the right mouse button. */
     constexpr uint8_t BTN_RIGHT = 0x02;
+    /** @brief Bit flag for the middle mouse button. */
     constexpr uint8_t BTN_MIDDLE = 0x04;
-    constexpr uint8_t BTN_SIDE = 0x08;   // X1 / Back
-    constexpr uint8_t BTN_EXTRA = 0x10;  // X2 / Forward
+    /** @brief Bit flag for the X1 (back) mouse button. */
+    constexpr uint8_t BTN_SIDE = 0x08;
+    /** @brief Bit flag for the X2 (forward) mouse button. */
+    constexpr uint8_t BTN_EXTRA = 0x10;
 
+    /** @cond INTERNAL */
     namespace detail {
       using output_report_t = std::array<uint8_t, 8>;
 
@@ -57,6 +63,7 @@ namespace platf {
       void
       discard_captured_delta(int64_t &accumulated, int64_t captured);
     }  // namespace detail
+    /** @endcond */
 
     /**
      * @brief Virtual mouse device handle.
@@ -66,7 +73,9 @@ namespace platf {
      */
     class device_t {
     public:
+      /** @brief Construct an empty virtual mouse device handle. */
       device_t();
+      /** @brief Stop the worker thread and release the HID device handle. */
       ~device_t();
 
       // Non-copyable
@@ -74,7 +83,16 @@ namespace platf {
       device_t &operator=(const device_t &) = delete;
 
       // Movable
+      /**
+       * @brief Transfer ownership of another virtual mouse device handle.
+       * @param other Source handle.
+       */
       device_t(device_t &&other) noexcept;
+      /**
+       * @brief Replace this handle with another handle's state.
+       * @param other Source handle.
+       * @return Reference to this handle.
+       */
       device_t &operator=(device_t &&other) noexcept;
 
       /**
@@ -95,7 +113,7 @@ namespace platf {
 
       /**
        * @brief Press or release a mouse button.
-       * @param button_mask BUTTON_* flags for the button.
+       * @param button_mask BTN_* flags for the button.
        * @param release true to release, false to press.
        * @return true on success.
        */
@@ -124,7 +142,7 @@ namespace platf {
        * More efficient than calling move/button/scroll separately when
        * multiple changes happen simultaneously.
        *
-       * @param buttons Current button state (BUTTON_* flags OR'd together)
+       * @param buttons Current button state (BTN_* flags OR'd together)
        * @param delta_x X movement
        * @param delta_y Y movement
        * @param scroll_v Vertical scroll
@@ -136,8 +154,10 @@ namespace platf {
                   int8_t scroll_v, int8_t scroll_h);
 
     private:
+      /** @cond INTERNAL */
       struct impl_t;
       std::unique_ptr<impl_t> impl;
+      /** @endcond */
 
       friend device_t create();
     };

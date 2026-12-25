@@ -5,8 +5,9 @@
  * @brief Zako Virtual Mouse client implementation.
  *
  * Finds and opens the Zako Virtual Mouse HID device by matching
- * VID/PID, then sends mouse data via HID output reports.
+ * VID/PID, then sends mouse data via HID feature reports.
  */
+/** @cond INTERNAL */
 #define WIN32_LEAN_AND_MEAN
 #ifndef WINVER
   #define WINVER 0x0A00
@@ -866,3 +867,4 @@ namespace platf {
 }  // namespace platf
 
 #undef VMOUSE_LOG
+/** @endcond */
