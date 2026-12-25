@@ -5,6 +5,7 @@
 #pragma once
 
 // standard includes
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <set>
@@ -17,6 +18,10 @@
 
 // local includes
 #include "src/platform/common.h"
+
+#ifdef _WIN32
+  #include "src/platform/windows/virtual_mouse.h"
+#endif
 
 namespace platf::virtualhid {
 
@@ -49,6 +54,13 @@ namespace platf::virtualhid {
     std::unique_ptr<lvh::Runtime> runtime;  ///< libvirtualhid runtime.
     std::unique_ptr<lvh::Keyboard> keyboard;  ///< Shared virtual keyboard.
     std::unique_ptr<lvh::Mouse> mouse;  ///< Shared virtual mouse.
+#ifdef _WIN32
+    std::unique_ptr<vmouse::device_t> zako_mouse;  ///< Optional Zako HID mouse; used for relative mouse input when available.
+    std::uint8_t zako_mouse_buttons = 0;  ///< Buttons currently pressed through Zako.
+    std::uint8_t fallback_mouse_buttons = 0;  ///< Buttons currently pressed through libvirtualhid.
+    std::int64_t zako_vscroll_accum = 0;  ///< High-resolution vertical scroll remainder awaiting a full Zako wheel notch.
+    std::int64_t zako_hscroll_accum = 0;  ///< High-resolution horizontal scroll remainder awaiting a full Zako wheel notch.
+#endif
     std::vector<std::shared_ptr<struct gamepad_context_t>> gamepads {static_cast<std::size_t>(MAX_GAMEPADS)};  ///< Virtual gamepad slots.
   };
 
