@@ -258,6 +258,33 @@ namespace platf::virtualhid {
       }
     }
 
+#ifdef _WIN32
+    std::uint8_t zako_mouse_button(int button) {
+      switch (button) {
+        case BUTTON_LEFT:
+          return vmouse::BTN_LEFT;
+        case BUTTON_MIDDLE:
+          return vmouse::BTN_MIDDLE;
+        case BUTTON_RIGHT:
+          return vmouse::BTN_RIGHT;
+        case BUTTON_X1:
+          return vmouse::BTN_SIDE;
+        case BUTTON_X2:
+          return vmouse::BTN_EXTRA;
+        default:
+          return 0;
+      }
+    }
+
+    int clamped_scroll_distance(std::int64_t distance) {
+      return static_cast<int>(std::clamp<std::int64_t>(
+        distance,
+        std::numeric_limits<int>::min(),
+        std::numeric_limits<int>::max()
+      ));
+    }
+#endif
+
     lvh::GamepadBatteryState battery_state(std::uint8_t state) {
       using enum lvh::GamepadBatteryState;
 
@@ -794,6 +821,11 @@ namespace platf::virtualhid {
   }
 
   void move_mouse(input_context_t &context, int delta_x, int delta_y) {
+#ifdef _WIN32
+    if (context.zako_mouse && context.zako_mouse->move(delta_x, delta_y)) {
+      return;
+    }
+#endif
     if (context.mouse) {
       log_failure("submit libvirtualhid mouse movement"sv, context.mouse->move_relative(delta_x, delta_y));
     }
@@ -814,25 +846,110 @@ namespace platf::virtualhid {
   }
 
   void button_mouse(input_context_t &context, int button, bool release) {
-    if (context.mouse) {
-      const auto converted = mouse_button(button);
-      if (!converted) {
+    const auto converted = mouse_button(button);
+    if (!converted) {
+      return;
+    }
+
+#ifdef _WIN32
+    const auto zako_mask = zako_mouse_button(button);
+    if (context.zako_mouse && zako_mask != 0) {
+      const bool fallback_was_pressed = (context.fallback_mouse_buttons & zako_mask) != 0;
+      const bool zako_was_pressed = (context.zako_mouse_buttons & zako_mask) != 0;
+      const bool zako_sent = context.zako_mouse->button(zako_mask, release);
+
+      if (release) {
+        context.fallback_mouse_buttons = static_cast<std::uint8_t>(context.fallback_mouse_buttons & ~zako_mask);
+        context.zako_mouse_buttons = static_cast<std::uint8_t>(context.zako_mouse_buttons & ~zako_mask);
+
+        // A release follows the backend that accepted its matching press.
+        // If neither backend owns the press, send a defensive libvirtualhid
+        // release to clear any stale virtual-button state.
+        if (fallback_was_pressed || (!zako_was_pressed && !zako_sent)) {
+          if (context.mouse) {
+            log_failure("submit libvirtualhid mouse button release"sv, context.mouse->button(*converted, false));
+          }
+        }
         return;
       }
 
+      if (zako_sent) {
+        context.zako_mouse_buttons = static_cast<std::uint8_t>(context.zako_mouse_buttons | zako_mask);
+        return;
+      }
+
+      if (context.mouse) {
+        context.fallback_mouse_buttons = static_cast<std::uint8_t>(context.fallback_mouse_buttons | zako_mask);
+        log_failure("submit libvirtualhid mouse button"sv, context.mouse->button(*converted, true));
+      }
+      return;
+    }
+#endif
+
+    if (context.mouse) {
       log_failure("submit libvirtualhid mouse button"sv, context.mouse->button(*converted, !release));
     }
   }
 
   void scroll(input_context_t &context, int high_res_distance) {
+    int fallback_distance = high_res_distance;
+#ifdef _WIN32
+    if (context.zako_mouse) {
+      if (context.zako_mouse->is_available()) {
+        context.zako_vscroll_accum += high_res_distance;
+        bool fallback = false;
+        while (context.zako_vscroll_accum <= -120 || context.zako_vscroll_accum >= 120) {
+          const auto notches = static_cast<std::int8_t>(std::clamp<std::int64_t>(context.zako_vscroll_accum / 120, -127, 127));
+          if (!context.zako_mouse->scroll(notches)) {
+            fallback_distance = clamped_scroll_distance(context.zako_vscroll_accum);
+            context.zako_vscroll_accum = 0;
+            fallback = true;
+            break;
+          }
+          context.zako_vscroll_accum -= static_cast<std::int64_t>(notches) * 120;
+        }
+        if (!fallback) {
+          return;
+        }
+      } else {
+        fallback_distance = clamped_scroll_distance(static_cast<std::int64_t>(high_res_distance) + context.zako_vscroll_accum);
+        context.zako_vscroll_accum = 0;
+      }
+    }
+#endif
     if (context.mouse) {
-      log_failure("submit libvirtualhid vertical scroll"sv, context.mouse->vertical_scroll(high_res_distance));
+      log_failure("submit libvirtualhid vertical scroll"sv, context.mouse->vertical_scroll(fallback_distance));
     }
   }
 
   void hscroll(input_context_t &context, int high_res_distance) {
+    int fallback_distance = high_res_distance;
+#ifdef _WIN32
+    if (context.zako_mouse) {
+      if (context.zako_mouse->is_available()) {
+        context.zako_hscroll_accum += high_res_distance;
+        bool fallback = false;
+        while (context.zako_hscroll_accum <= -120 || context.zako_hscroll_accum >= 120) {
+          const auto notches = static_cast<std::int8_t>(std::clamp<std::int64_t>(context.zako_hscroll_accum / 120, -127, 127));
+          if (!context.zako_mouse->hscroll(notches)) {
+            fallback_distance = clamped_scroll_distance(context.zako_hscroll_accum);
+            context.zako_hscroll_accum = 0;
+            fallback = true;
+            break;
+          }
+          context.zako_hscroll_accum -= static_cast<std::int64_t>(notches) * 120;
+        }
+        if (!fallback) {
+          return;
+        }
+      } else {
+        fallback_distance = clamped_scroll_distance(static_cast<std::int64_t>(high_res_distance) + context.zako_hscroll_accum);
+        context.zako_hscroll_accum = 0;
+      }
+    }
+#endif
     if (context.mouse) {
-      log_failure("submit libvirtualhid horizontal scroll"sv, context.mouse->horizontal_scroll(high_res_distance));
+      log_failure("submit libvirtualhid horizontal scroll"sv, context.mouse->horizontal_scroll(fallback_distance));
     }
   }
 
