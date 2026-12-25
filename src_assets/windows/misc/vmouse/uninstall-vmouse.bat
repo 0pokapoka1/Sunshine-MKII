@@ -199,9 +199,9 @@ if "!UNINSTALL_RESULT!"=="0" (
 
 :restart_service
 rem Restart Sunshine service if it was running before and still exists.
-rem In the full uninstaller flow the service has already been deleted by
-rem uninstall-service.bat, so this only matters when the script is run
-rem standalone (e.g. user-initiated driver reset).
+rem The full Sunshine uninstaller passes /NoRestart because it removes the
+rem service immediately after this script. Standalone use restarts a service
+rem that was running before the driver reset.
 if "!NO_RESTART!"=="0" if "!SERVICE_WAS_RUNNING!"=="1" (
     sc query SunshineService >nul 2>&1
     if not errorlevel 1 (
