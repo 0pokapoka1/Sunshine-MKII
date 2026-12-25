@@ -37,8 +37,8 @@ set(CPACK_NSIS_EXTRA_UNINSTALL_COMMANDS
         StrLen $R1 $R0
         StrCpy $R2 0
         vmouse_uninstall_scan:
-          StrCpy $R3 $R0 4 $R2
-          StrCmp $R3 \" _?=\" vmouse_uninstall_upgrade
+          StrCpy $R3 $R0 3 $R2
+          StrCmp $R3 _?= vmouse_uninstall_upgrade
           IntOp $R2 $R2 + 1
           IntCmp $R2 $R1 vmouse_uninstall_full vmouse_uninstall_scan vmouse_uninstall_full
         vmouse_uninstall_upgrade:
