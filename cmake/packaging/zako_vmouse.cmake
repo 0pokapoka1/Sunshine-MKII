@@ -36,7 +36,6 @@ file(REMOVE_RECURSE "${_nefcon_extract}")
 
 install(FILES
     "${SUNSHINE_SOURCE_ASSETS_DIR}/windows/misc/vmouse/install-vmouse.bat"
-    "${SUNSHINE_SOURCE_ASSETS_DIR}/windows/misc/vmouse/stage-vmouse-payload.bat"
     "${SUNSHINE_SOURCE_ASSETS_DIR}/windows/misc/vmouse/uninstall-vmouse.bat"
     DESTINATION "scripts/vmouse" COMPONENT assets)
 install(FILES

@@ -402,23 +402,14 @@ if ($Action -eq "install") {
         -Activity "Installing Sunshine" `
         -Status "Installing Zako Virtual Mouse driver" `
         -PercentComplete (($currentStep / $totalSteps) * 100)
-    $stageVmouseScript = Join-Path $RootDir "scripts\vmouse\stage-vmouse-payload.bat"
     $installVmouseScript = Join-Path $RootDir "scripts\vmouse\install-vmouse.bat"
-    if (Test-Path -LiteralPath $stageVmouseScript) {
-        $stageVmouseResult = Invoke-ScriptIfExist `
-            -ScriptPath $stageVmouseScript `
-            -Description "Staging verified Zako driver files" `
+    if (Test-Path -LiteralPath $installVmouseScript) {
+        $installVmouseResult = Invoke-ScriptIfExist `
+            -ScriptPath $installVmouseScript `
+            -Description "Installing Zako Virtual Mouse driver" `
             -Emoji "🖱️"
-        if ($stageVmouseResult -eq 0) {
-            $installVmouseResult = Invoke-ScriptIfExist `
-                -ScriptPath $installVmouseScript `
-                -Description "Installing Zako Virtual Mouse driver" `
-                -Emoji "🖱️"
-            if ($installVmouseResult -ne 0) {
-                Write-LogMessage -Message "Zako driver installation failed (exit code $installVmouseResult); Sunshine will retain its existing mouse fallback." -Level "Warning"
-            }
-        } else {
-            Write-LogMessage -Message "Zako driver payload staging failed (exit code $stageVmouseResult); Sunshine will retain its existing mouse fallback." -Level "Warning"
+        if ($installVmouseResult -ne 0) {
+            Write-LogMessage -Message "Zako driver installation failed (exit code $installVmouseResult); Sunshine will retain its existing mouse fallback." -Level "Warning"
         }
     }
     Write-Information ""

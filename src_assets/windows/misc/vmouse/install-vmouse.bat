@@ -12,11 +12,11 @@ rem ============================================================================
 rem Runtime driver payload is kept outside CPack's managed install tree so
 rem it survives an application uninstall when the user retains the driver.
 set "PAYLOAD_ROOT=%ProgramData%\LizardByte\Sunshine\ZakoVirtualMouse"
-set "DRIVER_DIR=%PAYLOAD_ROOT%\driver"
+set "DRIVER_DIR=%~dp0driver"
 if not exist "%DRIVER_DIR%\ZakoVirtualMouse.inf" (
-    rem Development/source-tree fallback; packaged installs stage this under ProgramData.
-    set "DRIVER_DIR=%~dp0driver"
-    if not exist "%~dp0driver\ZakoVirtualMouse.inf" set "DRIVER_DIR=%~dp0"
+    rem Fall back to the persistent payload only for older/source-tree installations.
+    set "DRIVER_DIR=%PAYLOAD_ROOT%\driver"
+    if not exist "%DRIVER_DIR%\ZakoVirtualMouse.inf" set "DRIVER_DIR=%~dp0"
 )
 
 rem Get sunshine root directory
@@ -46,10 +46,10 @@ if not exist "%DIST_DIR%\ZakoVirtualMouse.inf" if exist "%ROOT_DIR%\tools\vmouse
         exit /b 54
     )
 )
-set "NEFCON=%PAYLOAD_ROOT%\nefconw.exe"
+set "NEFCON=%ROOT_DIR%\tools\nefconw.exe"
 
-rem Check for a legacy/source-tree nefcon location only as a fallback.
-if not exist "%NEFCON%" set "NEFCON=%ROOT_DIR%\tools\nefconw.exe"
+rem Fall back to the persistent copy only for older installations.
+if not exist "%NEFCON%" set "NEFCON=%PAYLOAD_ROOT%\nefconw.exe"
 if not exist "%NEFCON%" set "NEFCON=%ROOT_DIR%\tools\vdd\nefconw.exe"
 if not exist "%NEFCON%" (
     echo ERROR: nefconw.exe not found.
@@ -138,6 +138,19 @@ powershell -NoProfile -Command "try { foreach ($f in @('ZakoVirtualMouse.inf','Z
 if %ERRORLEVEL% EQU 2 (
     echo The bundled Virtual Mouse driver version is already active; skipping the reinstall.
     exit /b 0
+)
+
+rem Zako Virtual Mouse v1.3.2 ships with a test-signing certificate, not a
+rem Microsoft production signature. Never change BCD or Secure Boot settings here.
+set "TESTSIGNING_ENABLED=0"
+for /f "tokens=1,2" %%A in ('bcdedit /enum {current} 2^>nul ^| findstr /i "testsigning"') do (
+    if /I "%%B"=="Yes" set "TESTSIGNING_ENABLED=1"
+)
+if "!TESTSIGNING_ENABLED!" NEQ "1" (
+    echo ERROR: The bundled Zako driver is test-signed and Windows Test Signing is not enabled.
+    echo        Enable Test Signing manually and restart Windows before installing this driver.
+    echo        This installer will not change BCD, Secure Boot, or boot security settings.
+    exit /b 49
 )
 
 rem Skip expensive PnP and DriverStore cleanup on a clean installation.

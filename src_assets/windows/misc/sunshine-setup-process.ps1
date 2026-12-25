@@ -197,9 +197,18 @@ function Invoke-ScriptIfExist {
         [string]$Emoji = "🔧"
     )
 
+    # Batch files are not native executables. Launch them through cmd.exe so
+    # stdout/stderr redirection works reliably under the elevated installer.
+    $commandLine = '"' + $ScriptPath + '"'
+    if ($Arguments) {
+        $commandLine += " $Arguments"
+    }
+    $commandArguments = '/d /s /c "' + $commandLine + '"'
+    $commandProcessor = if ($env:ComSpec) { $env:ComSpec } else { Join-Path $env:SystemRoot "System32\cmd.exe" }
+
     return Invoke-ExecutableIfExist `
-        -ExecutablePath $ScriptPath `
-        -Arguments $Arguments `
+        -ExecutablePath $commandProcessor `
+        -Arguments $commandArguments `
         -Description $Description `
         -Emoji $Emoji `
         -ExecutableName "Script" `
