@@ -5,7 +5,8 @@ on:
     branches:
       - feature/zako-minimal
 
-permissions: {}
+permissions:
+  contents: read
 
 jobs:
   windows:
