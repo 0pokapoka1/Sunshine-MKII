@@ -35,8 +35,8 @@ configure_file("${_nefcon_extract}/x64/nefconw.exe" "${NEFCON_EXE}" COPYONLY)
 file(REMOVE_RECURSE "${_nefcon_extract}")
 
 install(FILES
-    "${SUNSHINE_SOURCE_ASSETS_DIR}/windows/misc/vmouse/install-vmouse.bat"
-    "${SUNSHINE_SOURCE_ASSETS_DIR}/windows/misc/vmouse/uninstall-vmouse.bat"
+    "${CMAKE_SOURCE_DIR}/src_assets/windows/misc/vmouse/install-vmouse.bat"
+    "${CMAKE_SOURCE_DIR}/src_assets/windows/misc/vmouse/uninstall-vmouse.bat"
     DESTINATION "scripts/vmouse" COMPONENT assets)
 install(FILES
     "${ZAKO_VMOUSE_DIR}/ZakoVirtualMouse.inf"
