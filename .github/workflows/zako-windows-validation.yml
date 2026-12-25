@@ -1,0 +1,19 @@
+name: Zako Windows Validation
+permissions: {}
+
+on:
+  push:
+    branches:
+      - feature/zako-minimal
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    name: Windows build and tests
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci-windows.yml
+    with:
+      publish_release: 'false'
+      release_commit: ${{ github.sha }}
+      release_version: zako-validation
