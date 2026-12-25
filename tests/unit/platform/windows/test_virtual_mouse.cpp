@@ -85,30 +85,30 @@ TEST(VMouseReportTests, ApplyButtonTransitionMaintainsAggregateState) {
 }
 
 TEST(VMouseReportTests, ButtonReleaseUsesTheBackendThatReceivedThePress) {
-  // SendInput-up is required when the original press fell back to SendInput,
+  // fallback-backend release is required when the original press fell back to libvirtualhid,
   // even if Zako also accepted a later retry.
-  EXPECT_TRUE(platf::vmouse::detail::should_sendinput_button_release(true, true, true));
-  EXPECT_TRUE(platf::vmouse::detail::should_sendinput_button_release(true, false, false));
+  EXPECT_TRUE(platf::vmouse::detail::should_fallback_button_release(true, true, true));
+  EXPECT_TRUE(platf::vmouse::detail::should_fallback_button_release(true, false, false));
 
-  // A Zako-only press must not produce an unmatched SendInput-up if its
+  // A Zako-only press must not produce an unmatched fallback-backend release if its
   // release report fails after the device disconnects.
-  EXPECT_FALSE(platf::vmouse::detail::should_sendinput_button_release(false, true, false));
-  EXPECT_FALSE(platf::vmouse::detail::should_sendinput_button_release(false, true, true));
+  EXPECT_FALSE(platf::vmouse::detail::should_fallback_button_release(false, true, false));
+  EXPECT_FALSE(platf::vmouse::detail::should_fallback_button_release(false, true, true));
 
   // Preserve the defensive release for an event with no tracked matching press.
-  EXPECT_TRUE(platf::vmouse::detail::should_sendinput_button_release(false, false, false));
+  EXPECT_TRUE(platf::vmouse::detail::should_fallback_button_release(false, false, false));
 }
 
 TEST(VMouseReportTests, FallbackButtonStateSurvivesZakoRecoveryUntilRelease) {
   uint8_t fallback_buttons = 0;
 
-  // A press that failed through Zako is injected through SendInput.
+  // A press that failed through Zako is injected through libvirtualhid.
   fallback_buttons = platf::vmouse::detail::apply_button_transition(
     fallback_buttons, platf::vmouse::BTN_LEFT, false);
   EXPECT_EQ(fallback_buttons, platf::vmouse::BTN_LEFT);
 
   // Even if Zako recovers before the release arrives, the fallback path
-  // must remember to send the matching release through SendInput.
+  // must remember to send the matching release through libvirtualhid.
   const bool release_fallback =
     (fallback_buttons & platf::vmouse::BTN_LEFT) != 0;
   fallback_buttons = platf::vmouse::detail::apply_button_transition(
