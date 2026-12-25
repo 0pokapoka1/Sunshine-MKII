@@ -561,6 +561,7 @@ namespace platf {
   input_t input() {
     input_t result {new input_raw_t {}};
 
+#ifndef SUNSHINE_TESTS
     // Prefer the Zako HID mouse for relative input when its driver is present.
     // The virtualhid input layer retains libvirtualhid as the fallback backend.
     if (config::input.mouse) {
@@ -571,6 +572,7 @@ namespace platf {
         BOOST_LOG(info) << "Zako Virtual Mouse is unavailable; retaining libvirtualhid mouse input"sv;
       }
     }
+#endif
 
     if (auto &raw = *result; config::input.controller && !should_use_virtualhid_gamepads(raw) && virtualhid::should_try_vigembus_fallback(config::input.gamepad, false, config::input.gamepad_driver)) {
       if (config::input.gamepad_driver == config::GAMEPAD_DRIVER_VIGEMBUS) {
