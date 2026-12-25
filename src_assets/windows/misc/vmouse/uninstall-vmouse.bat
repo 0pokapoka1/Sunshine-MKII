@@ -1,6 +1,8 @@
 @echo off
 setlocal DisableDelayedExpansion
 set "PATH=%SystemRoot%\System32;%SystemRoot%;%SystemRoot%\System32\Wbem;%SystemRoot%\System32\WindowsPowerShell\v1.0"
+set "NO_RESTART=0"
+if /I "%~1"=="/NoRestart" set "NO_RESTART=1"
 set "PATHEXT=.COM;.EXE;.BAT;.CMD;.VBS;.VBE;.JS;.JSE;.WSF;.WSH;.MSC"
 chcp 65001 >nul
 
@@ -200,7 +202,7 @@ rem Restart Sunshine service if it was running before and still exists.
 rem In the full uninstaller flow the service has already been deleted by
 rem uninstall-service.bat, so this only matters when the script is run
 rem standalone (e.g. user-initiated driver reset).
-if "!SERVICE_WAS_RUNNING!"=="1" (
+if "!NO_RESTART!"=="0" if "!SERVICE_WAS_RUNNING!"=="1" (
     sc query SunshineService >nul 2>&1
     if not errorlevel 1 (
         echo Restarting Sunshine service...
