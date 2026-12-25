@@ -246,16 +246,21 @@ $isAdmin = $currentPrincipal.IsInRole([Security.Principal.WindowsBuiltInRole]::A
 if (-not $isAdmin) {
     Write-Warning "This script requires administrator privileges. Relaunching with elevation..."
 
-    # Build the argument list for the elevated process
-    $arguments = "-ExecutionPolicy Bypass -File `"$($MyInvocation.MyCommand.Path)`" -Action $Action"
+    # Build the argument list for the elevated process. Preserve every
+    # installer mode switch: dropping PreserveVmouseDriver here would turn an
+    # NSIS upgrade into a full driver uninstall on machines requiring elevation.
+    $arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$($MyInvocation.MyCommand.Path)`" -Action $Action"
     if ($Silent) {
         $arguments += " -Silent"
     }
+    if ($PreserveVmouseDriver) {
+        $arguments += " -PreserveVmouseDriver"
+    }
 
     try {
-        # Relaunch the script with elevation
-        Start-Process powershell.exe -Verb RunAs -ArgumentList $arguments -Wait
-        exit $LASTEXITCODE
+        # Wait for the elevated process and propagate its actual exit code.
+        $elevatedProcess = Start-Process powershell.exe -Verb RunAs -ArgumentList $arguments -Wait -PassThru
+        exit $elevatedProcess.ExitCode
     } catch {
         Write-Error "Failed to elevate privileges: $($_.Exception.Message)"
         exit 1
