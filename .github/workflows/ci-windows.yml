@@ -327,6 +327,22 @@ jobs:
           mv ./cpack_artifacts/Sunshine.msi ../artifacts/Sunshine-${{ matrix.name }}-installer.msi
           mv ./cpack_artifacts/Sunshine.zip ../artifacts/Sunshine-${{ matrix.name }}-lite.zip
 
+      # The NSIS installer has its own upgrade/uninstall hooks in windows_nsis.cmake.
+      # Build it on AMD64 as well, so CPack/makensis validates those hooks instead
+      # of relying only on the WIX MSI validation path.
+      - name: Package Windows NSIS
+        if: matrix.name == 'Windows-AMD64'
+        shell: msys2 {0}
+        run: |
+          cd build
+          cpack -G NSIS
+          nsis_installer="$(find ./cpack_artifacts -maxdepth 1 -type f -iname '*.exe' -print -quit)"
+          if [[ -z "${nsis_installer}" ]]; then
+            echo "CPack did not produce the NSIS installer."
+            exit 1
+          fi
+          mv "${nsis_installer}" ../artifacts/Sunshine-Windows-AMD64-nsis-installer.exe
+
       - name: Sign Windows installers
         # ARM64 is not currently supported, see https://github.com/Azure/artifact-signing-action/issues/92
         if: inputs.publish_release == 'true' && inputs.azure_signing_account != '' && matrix.name != 'Windows-ARM64'
