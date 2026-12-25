@@ -157,7 +157,7 @@ namespace platf {
         bool fallback_was_pressed,
         bool zako_was_pressed,
         bool zako_release_sent) {
-        // SendInput must receive a release only if it received the matching
+        // The fallback backend must receive a release only if it received the matching
         // press, or if neither backend owns that press and a defensive release
         // is needed to clear an otherwise untracked state.
         return fallback_was_pressed || (!zako_was_pressed && !zako_release_sent);
@@ -674,7 +674,7 @@ namespace platf {
         std::lock_guard<std::mutex> lk(impl->state_mutex);
         // Recheck after acquiring the lock. A disconnect may have happened
         // after the fast-path check above but before this critical section.
-        // In that case, let the caller use SendInput instead of queueing
+        // In that case, let the caller use Sunshine's fallback backend instead of queueing
         // movement that could be replayed after the HID device reconnects.
         if (!impl->device_available.load(std::memory_order_acquire)) {
           return false;
@@ -732,7 +732,7 @@ namespace platf {
 
         // A failed button report means the device did not accept this state.
         // Clear it before a later reconnect so a press that was routed through
-        // SendInput while Zako was unavailable cannot be replayed as a stale
+        // A fallback-routed press cannot be replayed as a stale
         // Zako button-down on the next movement report.
         impl->buttonState = 0;
 
