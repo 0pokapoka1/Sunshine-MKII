@@ -20,4 +20,4 @@ jobs:
     with:
       publish_release: 'false'
       release_commit: ${{ github.sha }}
-      release_version: zako-validation
+      release_version: '1.0.0.1'
