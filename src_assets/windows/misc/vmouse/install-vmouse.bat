@@ -15,7 +15,7 @@ set "PAYLOAD_ROOT=%ProgramData%\LizardByte\Sunshine\ZakoVirtualMouse"
 set "DRIVER_DIR=%~dp0driver"
 if not exist "%DRIVER_DIR%\ZakoVirtualMouse.inf" (
     rem Fall back to the persistent payload only for older/source-tree installations.
-    set "DRIVER_DIR=%PAYLOAD_ROOT%\driver"
+    set "DRIVER_DIR=%PAYLOAD_ROOT%\payload"
     if not exist "%DRIVER_DIR%\ZakoVirtualMouse.inf" set "DRIVER_DIR=%~dp0"
 )
 
@@ -54,6 +54,9 @@ if not exist "%DIST_DIR%\ZakoVirtualMouse.inf" if exist "%ROOT_DIR%\tools\vmouse
         exit /b 54
     )
 )
+rem The legacy tools\vmouse migration above places the active payload in DIST_DIR.
+rem Use that copy when no bundled scripts\vmouse\driver directory exists.
+if not exist "%DRIVER_DIR%\ZakoVirtualMouse.inf" if exist "%DIST_DIR%\ZakoVirtualMouse.inf" set "DRIVER_DIR=%DIST_DIR%"
 set "NEFCON=%ROOT_DIR%\tools\nefconw.exe"
 
 rem Fall back to the persistent copy only for older installations.
@@ -139,6 +142,8 @@ for /f "tokens=1,2" %%A in ('bcdedit /enum {current} 2^>nul ^| findstr /i "tests
 if "!TESTSIGNING_ENABLED!" NEQ "1" (
     echo ERROR: The bundled Zako driver is test-signed and Windows Test Signing is not enabled.
     echo        Enable Test Signing manually and restart Windows before installing this driver.
+    echo        If Secure Boot is enabled, Windows blocks this setting; disable Secure Boot in UEFI first.
+    echo        BitLocker may need to be suspended before changing firmware boot settings.
     echo        This installer will not change BCD, Secure Boot, or boot security settings.
     exit /b 49
 )
