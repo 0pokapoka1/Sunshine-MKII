@@ -1,6 +1,6 @@
 ﻿# Sunshine Setup Script
 # This script orchestrates the installation and uninstallation of Sunshine
-# Usage: sunshine-setup.ps1 -Action [install|uninstall] [-Silent]
+# Usage: sunshine-setup.ps1 -Action [install|uninstall] [-Silent] [-PreserveVmouseDriver]
 
 param(
     [Parameter(Mandatory=$false)]
@@ -11,7 +11,12 @@ param(
     [string]$Action,
 
     [Parameter(Mandatory=$false)]
-    [switch]$Silent
+    [switch]$Silent,
+
+    # Set only by the MSI major-upgrade path. Keep the machine-wide Zako driver
+    # and its persistent payload so the new version can reuse the installed copy.
+    [Parameter(Mandatory=$false)]
+    [switch]$PreserveVmouseDriver
 )
 
 # Constants
@@ -482,20 +487,24 @@ if ($Action -eq "install") {
         -Emoji "🛡️"
     Write-Information ""
 
-    # 2. Remove the Zako Virtual Mouse device and package before deleting the host service.
+    # 2. Remove the Zako Virtual Mouse device and package only on a full uninstall.
     $currentStep++
     Write-Progress `
         -Activity "Uninstalling Sunshine" `
         -Status "Removing Zako Virtual Mouse driver" `
         -PercentComplete (($currentStep / $totalSteps) * 100)
-    $uninstallVmouseScript = Join-Path $RootDir "scripts\vmouse\uninstall-vmouse.bat"
-    $uninstallVmouseResult = Invoke-ScriptIfExist `
-        -ScriptPath $uninstallVmouseScript `
-        -Arguments "/NoRestart" `
-        -Description "Removing Zako Virtual Mouse driver" `
-        -Emoji "🖱️"
-    if ($uninstallVmouseResult -ne 0) {
-        Write-LogMessage -Message "Zako driver cleanup did not complete (exit code $uninstallVmouseResult); its retained files were left for safe recovery." -Level "Warning"
+    if ($PreserveVmouseDriver) {
+        Write-LogMessage -Message "Upgrade detected; preserving the installed Zako driver and persistent payload for reuse by the new version." -Level "Information"
+    } else {
+        $uninstallVmouseScript = Join-Path $RootDir "scripts\vmouse\uninstall-vmouse.bat"
+        $uninstallVmouseResult = Invoke-ScriptIfExist `
+            -ScriptPath $uninstallVmouseScript `
+            -Arguments "/NoRestart" `
+            -Description "Removing Zako Virtual Mouse driver" `
+            -Emoji "🖱️"
+        if ($uninstallVmouseResult -ne 0) {
+            Write-LogMessage -Message "Zako driver cleanup did not complete (exit code $uninstallVmouseResult); its retained files were left for safe recovery." -Level "Warning"
+        }
     }
     Write-Information ""
 

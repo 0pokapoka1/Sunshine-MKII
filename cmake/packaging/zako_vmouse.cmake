@@ -10,13 +10,33 @@ set(NEFCON_EXE "${NEFCON_DIR}/nefconw.exe")
 file(MAKE_DIRECTORY "${ZAKO_VMOUSE_DIR}" "${NEFCON_DIR}")
 
 function(sunshine_download_verified url destination sha256)
-    file(DOWNLOAD "${url}" "${destination}" STATUS _download_status
-         EXPECTED_HASH "SHA256=${sha256}" TLS_VERIFY ON TIMEOUT 90)
-    list(GET _download_status 0 _download_code)
-    if(NOT _download_code EQUAL 0)
-        list(GET _download_status 1 _download_message)
-        message(FATAL_ERROR "Verified third-party download failed: ${url}: ${_download_message}")
+    if(EXISTS "${destination}")
+        file(SHA256 "${destination}" _cached_hash)
+        if(_cached_hash STREQUAL "${sha256}")
+            return()
+        endif()
+        file(REMOVE "${destination}")
     endif()
+
+    set(_attempt 0)
+    while(_attempt LESS 3)
+        math(EXPR _attempt "${_attempt} + 1")
+        file(DOWNLOAD "${url}" "${destination}" STATUS _download_status
+             EXPECTED_HASH "SHA256=${sha256}" TLS_VERIFY ON
+             TIMEOUT 90 INACTIVITY_TIMEOUT 15)
+        list(GET _download_status 0 _download_code)
+        if(_download_code EQUAL 0)
+            return()
+        endif()
+
+        list(GET _download_status 1 _download_message)
+        file(REMOVE "${destination}")
+        if(_attempt LESS 3)
+            message(WARNING "Verified download attempt ${_attempt}/3 failed: ${url}: ${_download_message}; retrying")
+        endif()
+    endwhile()
+
+    message(FATAL_ERROR "Verified third-party download failed after 3 attempts: ${url}: ${_download_message}")
 endfunction()
 
 sunshine_download_verified("https://github.com/${ZAKO_VMOUSE_REPO}/releases/download/${ZAKO_VMOUSE_VERSION}/ZakoVirtualMouse.inf" "${ZAKO_VMOUSE_DIR}/ZakoVirtualMouse.inf" "0c42096ad1321ac6bc1c8b398ac3f6c3df990b1d7c4cccd9da3c1ec2c54e7fbd")

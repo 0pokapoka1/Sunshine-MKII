@@ -22,6 +22,14 @@ if not exist "%DRIVER_DIR%\ZakoVirtualMouse.inf" (
 rem Get sunshine root directory
 for %%I in ("%~dp0..\..") do set "ROOT_DIR=%%~fI"
 
+rem Apollo and Sunshine can share the same machine-wide Zako driver package.
+rem Never remove or replace it while Apollo's host service is installed.
+sc query ApolloService >nul 2>&1
+if not errorlevel 1 (
+    echo ApolloService is installed; preserving the shared Zako driver and skipping driver changes.
+    exit /b 0
+)
+
 set "DIST_DIR=%PAYLOAD_ROOT%\payload"
 set "STAGING_DIR=%PAYLOAD_ROOT%\payload.staging"
 set "BACKUP_DIR=%PAYLOAD_ROOT%\payload.backup"

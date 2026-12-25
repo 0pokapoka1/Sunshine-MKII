@@ -213,19 +213,49 @@ jobs:
           export PATH="$PATH:$NODEJS_PATH"
 
           mkdir -p build
-          cmake \
-            -B build \
-            -G Ninja \
-            -S . \
-            -DBUILD_WERROR=ON \
-            -DCMAKE_BUILD_TYPE=RelWithDebInfo \
-            -DSUNSHINE_ASSETS_DIR=assets \
-            -DSUNSHINE_PUBLISHER_NAME="${GITHUB_REPOSITORY_OWNER}" \
-            -DSUNSHINE_PUBLISHER_WEBSITE="https://app.lizardbyte.dev" \
+          cmake_args=(
+            -B build
+            -G Ninja
+            -S .
+            -DBUILD_WERROR=ON
+            -DCMAKE_BUILD_TYPE=RelWithDebInfo
+            -DSUNSHINE_ASSETS_DIR=assets
+            -DSUNSHINE_PUBLISHER_NAME="${GITHUB_REPOSITORY_OWNER}"
+            -DSUNSHINE_PUBLISHER_WEBSITE="https://app.lizardbyte.dev"
             -DSUNSHINE_PUBLISHER_ISSUE_URL="https://app.lizardbyte.dev/support"
+          )
+          # Current clangarm64/MSYS2 Boost headers emit pragma-clang-attribute
+          # warnings that are unrelated to Sunshine code. Keep -Werror for all
+          # other diagnostics while allowing this one third-party warning.
+          if [[ "${MATRIX_MSYSTEM}" == "clangarm64" ]]; then
+            cmake_args+=("-DCMAKE_CXX_FLAGS=-Wno-error=pragma-clang-attribute")
+          fi
+          cmake "${cmake_args[@]}"
           echo "::add-matcher::.github/matchers/gcc.json"
           ninja -C build
           echo "::remove-matcher owner=gcc::"
+
+      - name: Validate Windows installer scripts
+        shell: pwsh
+        run: |
+          $scriptPaths = @(
+            "src_assets/windows/misc/sunshine-setup.ps1",
+            "src_assets/windows/misc/sunshine-setup-process.ps1"
+          )
+          foreach ($scriptPath in $scriptPaths) {
+            $tokens = $null
+            $parseErrors = $null
+            $null = [System.Management.Automation.Language.Parser]::ParseFile(
+              (Resolve-Path $scriptPath).Path,
+              [ref]$tokens,
+              [ref]$parseErrors
+            )
+            if ($parseErrors.Count -gt 0) {
+              $parseErrors | Format-List *
+              throw "PowerShell parse failed: $scriptPath"
+            }
+          }
+          [xml]$wix = Get-Content -Raw "cmake/packaging/wix_resources/sunshine-installer.wxs"
 
       - name: Check Windows linkage
         shell: msys2 {0}
