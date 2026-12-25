@@ -153,7 +153,7 @@ namespace platf {
       }
 
       bool
-      should_sendinput_button_release(
+      should_fallback_button_release(
         bool fallback_was_pressed,
         bool zako_was_pressed,
         bool zako_release_sent) {
@@ -212,8 +212,8 @@ namespace platf {
 
       // Throttle reopen attempts after the device disconnects (e.g. driver
       // re-enumeration via `pnputil /remove-device` + `devcon install`).
-      // Without this, streaming would be permanently degraded to SendInput
-      // until the Sunshine service is restarted manually.
+      // Without this, input would remain on Sunshine's fallback mouse backend
+      // until the host service is restarted manually.
       std::chrono::steady_clock::time_point last_reopen_attempt {};
       static constexpr auto REOPEN_RETRY_INTERVAL = std::chrono::seconds(2);
 
@@ -611,8 +611,8 @@ namespace platf {
           const DWORD err = GetLastError();
           // A failed report means this HID path is not currently usable, even
           // when Windows reports an error other than DEVICE_NOT_CONNECTED or
-          // GEN_FAILURE. Mark it unavailable so input.cpp falls back to
-          // SendInput instead of silently queueing movement that cannot flush.
+          // GEN_FAILURE. Mark it unavailable so the caller uses Sunshine's
+          // existing mouse backend instead of silently queueing movement that cannot flush.
           close();
           last_reopen_attempt = std::chrono::steady_clock::now();
 
@@ -794,9 +794,9 @@ namespace platf {
       device_t dev;
       if (!dev.impl->open()) {
         VMOUSE_LOG(info) << "vmouse: Virtual mouse driver not available, "
-                            "falling back to SendInput; background detection remains active"sv;
-        // Keep the flush/reconnect worker alive so a driver installed from the
-        // Web UI can be detected without requiring an Apollo restart.
+                            "falling back to Sunshine's existing mouse backend; background detection remains active"sv;
+        // Keep the flush/reconnect worker alive so a driver installed while Sunshine
+        // is running can be detected without restarting the host.
         dev.impl->start_flush_thread();
       }
       return dev;
