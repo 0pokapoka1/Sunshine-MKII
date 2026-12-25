@@ -165,6 +165,7 @@ if exist "!VMOUSE_CERT!" (
         echo ERROR: Could not remove the exact Zako signing certificate from LocalMachine trust stores.
         echo        Driver cleanup succeeded, but certificate cleanup needs attention.
         set "UNINSTALL_RESULT=2"
+        goto :restart_service
     )
 )
 
