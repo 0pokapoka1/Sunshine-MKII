@@ -865,7 +865,7 @@ namespace platf::virtualhid {
         // A release follows the backend that accepted its matching press.
         // If neither backend owns the press, send a defensive libvirtualhid
         // release to clear any stale virtual-button state.
-        if (fallback_was_pressed || (!zako_was_pressed && !zako_sent)) {
+        if (vmouse::detail::should_fallback_button_release(fallback_was_pressed, zako_was_pressed, zako_sent)) {
           if (context.mouse) {
             log_failure("submit libvirtualhid mouse button release"sv, context.mouse->button(*converted, false));
           }
