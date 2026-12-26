@@ -65,10 +65,33 @@ try {
 
             $newValue = $parts -join ';'
             if ($newValue -cne $value) {
-                $key.SetValue("Path", $newValue, $kind)
-                $verify = $key.GetValue("Path", $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
-                if ($verify -cne $newValue) { throw "PATH verification failed after registry write." }
-                if ($key.GetValueKind("Path") -ne $kind) { throw "PATH registry value type changed unexpectedly." }
+                $currentBeforeWrite = $key.GetValue("Path", $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+                if ($currentBeforeWrite -cne $value) {
+                    throw "PATH changed concurrently; refusing to overwrite the newer value."
+                }
+                try {
+                    $key.SetValue("Path", $newValue, $kind)
+                    $key.Flush()
+                    $verify = $key.GetValue("Path", $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+                    if ($verify -cne $newValue) { throw "PATH verification failed after registry write." }
+                    if ($key.GetValueKind("Path") -ne $kind) { throw "PATH registry value type changed unexpectedly." }
+                } catch {
+                    $writeFailure = $_.Exception.Message
+                    try {
+                        $currentAfterFailure = $key.GetValue("Path", $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+                        if ($currentAfterFailure -ceq $newValue) {
+                            $key.SetValue("Path", $value, $kind)
+                            $key.Flush()
+                            $restored = $key.GetValue("Path", $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+                            if ($restored -cne $value) { throw "Rollback verification failed." }
+                        } elseif ($currentAfterFailure -cne $value) {
+                            throw "PATH was changed by another process; the external value was preserved."
+                        }
+                    } catch {
+                        throw "PATH update failed ($writeFailure); rollback could not be confirmed: $($_.Exception.Message)"
+                    }
+                    throw "PATH update failed; the original value was preserved: $writeFailure"
+                }
             }
         } finally {
             $key.Dispose()
