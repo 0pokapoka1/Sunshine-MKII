@@ -69,6 +69,7 @@ try {
     [IO.File]::WriteAllText((Join-Path $migrationRoot "keep.txt"), "keep-text")
     [IO.File]::WriteAllText((Join-Path $migrationRoot "keep.log"), "keep-log")
     $migrationScript = Join-Path $repoRoot "src_assets\windows\misc\migration\migrate-config.ps1"
+    $processScript = Join-Path $repoRoot "src_assets\windows\misc\sunshine-setup-process.ps1"
 
     Invoke-PowerShellScript $migrationScript @("-InstallRoot", $migrationRoot)
     Assert-True (Test-Path (Join-Path $configRoot "apps.json")) "apps.json was not migrated."
@@ -86,6 +87,27 @@ try {
     Assert-True (Test-Path (Join-Path $migrationRoot "keep.txt")) "Unrelated TXT file was deleted."
     Assert-True (Test-Path (Join-Path $migrationRoot "keep.log")) "Unrelated LOG file was deleted."
     Invoke-PowerShellScript $migrationScript @("-InstallRoot", $migrationRoot)
+
+    # Required batch scripts must propagate child exit codes, including paths with spaces.
+    function Write-LogMessage {
+        param([string]$Message, [string]$Level, [string]$Color)
+    }
+    $script:SetupFailures = [System.Collections.Generic.List[string]]::new()
+    . $processScript
+    $batchDir = Join-Path $tempRoot "Batch Script Test"
+    New-Item -ItemType Directory -Path $batchDir -Force | Out-Null
+    $failingBatch = Join-Path $batchDir "returns-23.bat"
+    [IO.File]::WriteAllText($failingBatch, "@echo off" + [Environment]::NewLine + "exit /b 23" + [Environment]::NewLine)
+    $successfulBatch = Join-Path $batchDir "returns-0.bat"
+    [IO.File]::WriteAllText($successfulBatch, "@echo off" + [Environment]::NewLine + "exit /b 0" + [Environment]::NewLine)
+    $failedResult = Invoke-RequiredScript -ScriptPath $failingBatch
+    Assert-True ($failedResult -eq 23) "Required batch wrapper did not propagate its exit code."
+    Assert-True ($script:SetupFailures.Count -eq 1) "Required batch failure was not recorded."
+    $successResult = Invoke-RequiredScript -ScriptPath $successfulBatch
+    Assert-True ($successResult -eq 0) "Successful required batch script returned an error."
+    $missingResult = Invoke-RequiredScript -ScriptPath (Join-Path $batchDir "missing.bat")
+    Assert-True ($missingResult -eq 1) "Missing required batch script was not rejected."
+    Assert-True ($script:SetupFailures.Count -eq 2) "Missing required script failure was not recorded."
 
     $defaultMigrationRoot = Join-Path $tempRoot "Default Migration Install"
     $defaultMigrationScripts = Join-Path $defaultMigrationRoot "scripts"
