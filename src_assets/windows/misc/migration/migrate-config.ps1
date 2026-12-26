@@ -81,6 +81,9 @@ function Merge-DirectorySafely {
     # Copy and verify every file while retaining every source file. Source
     # cleanup is deferred until all migration, path rewriting, and ACL work
     # has succeeded.
+    if (-not (Test-Path -LiteralPath $Destination -PathType Container)) {
+        New-Item -ItemType Directory -Path $Destination -Force | Out-Null
+    }
     foreach ($entry in $entries | Where-Object { $_.PSIsContainer }) {
         $relative = $entry.FullName.Substring($Source.TrimEnd('\').Length).TrimStart('\')
         $targetDirectory = Join-Path $Destination $relative
