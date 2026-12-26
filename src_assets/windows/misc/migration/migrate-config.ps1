@@ -72,6 +72,13 @@ function Merge-DirectorySafely {
         Write-Warning "Preserving legacy directory because its destination is a file: $Destination"
         return $false
     }
+    if (Test-Path -LiteralPath $Destination -PathType Container) {
+        $destinationRootItem = Get-Item -LiteralPath $Destination -Force
+        if (($destinationRootItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+            Write-Warning "Preserving legacy directory because destination root is a reparse point: $Destination"
+            return $false
+        }
+    }
     $entries = @(Get-ChildItem -LiteralPath $Source -Force -Recurse)
     $files = @($entries | Where-Object { -not $_.PSIsContainer })
 
