@@ -1,0 +1,89 @@
+$ErrorActionPreference = "Stop"
+$repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
+$tempRoot = Join-Path ([IO.Path]::GetTempPath()) ("SunshineInstallerTests-" + [guid]::NewGuid().ToString("N"))
+$registrySubKey = "Software\LizardByte\SunshineInstallerTests\" + [guid]::NewGuid().ToString("N")
+$registryPath = "HKCU:\" + $registrySubKey
+$registryKey = $null
+
+function Assert-True {
+    param([bool]$Condition, [string]$Message)
+    if (-not $Condition) { throw $Message }
+}
+function Invoke-PowerShellScript {
+    param([string]$Path, [string[]]$Arguments)
+    & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File $Path @Arguments
+    if ($LASTEXITCODE -ne 0) { throw "Script failed ($LASTEXITCODE): $Path" }
+}
+
+try {
+    New-Item -ItemType Directory -Path $tempRoot -Force | Out-Null
+
+    # PATH updater: exact-token matching, idempotence, removal, and registry type preservation.
+    $pathInstallRoot = Join-Path $tempRoot "Sunshine Install"
+    New-Item -ItemType Directory -Path $pathInstallRoot -Force | Out-Null
+    $registryKey = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey($registrySubKey)
+    $initialPath = "C:\Existing;C:\Sunshine Install-Old;;"
+    $registryKey.SetValue("Path", $initialPath, [Microsoft.Win32.RegistryValueKind]::ExpandString)
+    $pathScript = Join-Path $repoRoot "src_assets\windows\misc\path\update-path.ps1"
+
+    Invoke-PowerShellScript $pathScript @("-Action", "add", "-InstallRoot", $pathInstallRoot, "-RegistryPath", $registryPath)
+    $afterAdd = $registryKey.GetValue("Path", $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+    $parts = $afterAdd.Split([char[]]@(';'))
+    Assert-True ($parts -contains $pathInstallRoot) "PATH did not gain the exact Sunshine root."
+    Assert-True ($parts -contains (Join-Path $pathInstallRoot "tools")) "PATH did not gain the tools directory."
+    Assert-True ($parts -contains "C:\Sunshine Install-Old") "PATH substring collision changed an unrelated entry."
+    Assert-True ($afterAdd.EndsWith(";;")) "PATH empty trailing tokens were not preserved."
+    Assert-True ($registryKey.GetValueKind("Path") -eq [Microsoft.Win32.RegistryValueKind]::ExpandString) "PATH registry type changed."
+
+    Invoke-PowerShellScript $pathScript @("-Action", "add", "-InstallRoot", $pathInstallRoot, "-RegistryPath", $registryPath)
+    $afterSecondAdd = $registryKey.GetValue("Path", $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+    Assert-True ($afterSecondAdd -ceq $afterAdd) "PATH add operation is not idempotent."
+
+    Invoke-PowerShellScript $pathScript @("-Action", "remove", "-InstallRoot", $pathInstallRoot, "-RegistryPath", $registryPath)
+    $afterRemove = $registryKey.GetValue("Path", $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+    Assert-True ($afterRemove -ceq $initialPath) "PATH removal did not restore the original value exactly."
+    Assert-True ($registryKey.GetValueKind("Path") -eq [Microsoft.Win32.RegistryValueKind]::ExpandString) "PATH registry type changed after removal."
+
+    # Migration: move and verify files, preserve conflicts and unrelated root files, and be repeatable.
+    $migrationRoot = Join-Path $tempRoot "Migration Install"
+    $configRoot = Join-Path $migrationRoot "config"
+    New-Item -ItemType Directory -Path (Join-Path $migrationRoot "covers") -Force | Out-Null
+    New-Item -ItemType Directory -Path $configRoot -Force | Out-Null
+    [IO.File]::WriteAllText((Join-Path $migrationRoot "apps.json"), '{"image":"./covers/cover.png"}')
+    [IO.File]::WriteAllText((Join-Path $migrationRoot "sunshine.conf"), "legacy-config")
+    [IO.File]::WriteAllText((Join-Path $configRoot "sunshine.conf"), "current-config")
+    [IO.File]::WriteAllText((Join-Path $migrationRoot "covers\cover.png"), "cover-data")
+    [IO.File]::WriteAllText((Join-Path $migrationRoot "keep.txt"), "keep-text")
+    [IO.File]::WriteAllText((Join-Path $migrationRoot "keep.log"), "keep-log")
+    $migrationScript = Join-Path $repoRoot "src_assets\windows\misc\migration\migrate-config.ps1"
+
+    Invoke-PowerShellScript $migrationScript @("-InstallRoot", $migrationRoot)
+    Assert-True (Test-Path (Join-Path $configRoot "apps.json")) "apps.json was not migrated."
+    Assert-True ((Get-Content (Join-Path $configRoot "apps.json") -Raw).Contains("./config/covers/cover.png")) "Cover path was not updated after complete migration."
+    Assert-True ((Get-Content (Join-Path $configRoot "sunshine.conf") -Raw) -eq "current-config") "Existing config was overwritten."
+    Assert-True ((Get-Content (Join-Path $migrationRoot "sunshine.conf") -Raw) -eq "legacy-config") "Conflicting legacy config was deleted."
+    Assert-True (Test-Path (Join-Path $configRoot "covers\cover.png")) "Cover image was not migrated."
+    Assert-True (Test-Path (Join-Path $migrationRoot "keep.txt")) "Unrelated TXT file was deleted."
+    Assert-True (Test-Path (Join-Path $migrationRoot "keep.log")) "Unrelated LOG file was deleted."
+    Invoke-PowerShellScript $migrationScript @("-InstallRoot", $migrationRoot)
+
+    # A conflicting cover must remain at the legacy path and prevent unsafe path rewriting.
+    $conflictRoot = Join-Path $tempRoot "Conflict Install"
+    $conflictConfig = Join-Path $conflictRoot "config"
+    New-Item -ItemType Directory -Path (Join-Path $conflictRoot "covers") -Force | Out-Null
+    New-Item -ItemType Directory -Path (Join-Path $conflictConfig "covers") -Force | Out-Null
+    [IO.File]::WriteAllText((Join-Path $conflictRoot "apps.json"), '{"image":"./covers/conflict.png"}')
+    [IO.File]::WriteAllText((Join-Path $conflictRoot "covers\conflict.png"), "legacy")
+    [IO.File]::WriteAllText((Join-Path $conflictConfig "covers\conflict.png"), "current")
+    Invoke-PowerShellScript $migrationScript @("-InstallRoot", $conflictRoot)
+    Assert-True (Test-Path (Join-Path $conflictRoot "covers\conflict.png")) "Conflicting legacy cover was deleted."
+    Assert-True ((Get-Content (Join-Path $conflictConfig "apps.json") -Raw).Contains("./covers/conflict.png")) "Cover path changed despite an unresolved conflict."
+
+    Write-Output "Windows installer script tests passed."
+} finally {
+    if ($registryKey) { $registryKey.Dispose() }
+    if (Test-Path -LiteralPath ("Registry::HKEY_CURRENT_USER\" + $registrySubKey)) {
+        Remove-Item -LiteralPath ("Registry::HKEY_CURRENT_USER\" + $registrySubKey) -Recurse -Force
+    }
+    if (Test-Path -LiteralPath $tempRoot) { Remove-Item -LiteralPath $tempRoot -Recurse -Force }
+}
