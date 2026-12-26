@@ -1,9 +1,14 @@
 param(
-    [string]$InstallRoot = (Split-Path -Parent $PSScriptRoot),
+    [string]$InstallRoot,
     [switch]$Finalize
 )
 
 $ErrorActionPreference = "Stop"
+if ([string]::IsNullOrWhiteSpace($InstallRoot)) {
+    $scriptFile = $MyInvocation.MyCommand.Path
+    if ([string]::IsNullOrWhiteSpace($scriptFile)) { throw "Cannot determine the migration script path for the default install root." }
+    $InstallRoot = Split-Path -Parent (Split-Path -Parent $scriptFile)
+}
 $InstallRoot = [System.IO.Path]::GetFullPath($InstallRoot)
 $ConfigDir = Join-Path $InstallRoot "config"
 
