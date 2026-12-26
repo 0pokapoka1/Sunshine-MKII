@@ -284,6 +284,7 @@ if (-not (Test-Path $logDir)) {
 # Store LogPath in script scope for logging functions
 $script:LogPath = $LogPath
 
+$script:SetupFailures = [System.Collections.Generic.List[string]]::new()
 . (Join-Path $ScriptDir "sunshine-setup-process.ps1")
 
 # Main script logic
@@ -387,7 +388,7 @@ if ($Action -eq "install") {
         -Status "Migrating configuration" `
         -PercentComplete (($currentStep / $totalSteps) * 100)
     $migrateConfigScript = Join-Path $RootDir "scripts\migrate-config.bat"
-    Invoke-ScriptIfExist `
+    Invoke-RequiredScript `
         -ScriptPath $migrateConfigScript `
         -Description "Migrating configuration files" `
         -Emoji "⚙️"
@@ -400,7 +401,7 @@ if ($Action -eq "install") {
         -Status "Configuring firewall" `
         -PercentComplete (($currentStep / $totalSteps) * 100)
     $addFirewallScript = Join-Path $RootDir "scripts\add-firewall-rule.bat"
-    Invoke-ScriptIfExist `
+    Invoke-RequiredScript `
         -ScriptPath $addFirewallScript `
         -Description "Adding firewall rules" `
         -Emoji "🛡️"
@@ -431,7 +432,7 @@ if ($Action -eq "install") {
         -Status "Installing service" `
         -PercentComplete (($currentStep / $totalSteps) * 100)
     $installServiceScript = Join-Path $RootDir "scripts\install-service.bat"
-    Invoke-ScriptIfExist `
+    Invoke-RequiredScript `
         -ScriptPath $installServiceScript `
         -Description "Installing Windows Service" `
         -Emoji "⚡"
@@ -444,14 +445,18 @@ if ($Action -eq "install") {
         -Status "Configuring autostart" `
         -PercentComplete (($currentStep / $totalSteps) * 100)
     $autostartScript = Join-Path $RootDir "scripts\autostart-service.bat"
-    Invoke-ScriptIfExist `
+    Invoke-RequiredScript `
         -ScriptPath $autostartScript `
         -Description "Configuring autostart" `
         -Emoji "🚀"
     Write-Information ""
 
     Write-Progress -Activity "Installing Sunshine" -Completed
-    Write-FramedText -Message "✓ Sunshine installation completed successfully!" -Level "Success"
+    if ($script:SetupFailures.Count -eq 0) {
+        Write-FramedText -Message "✓ Sunshine installation completed successfully!" -Level "Success"
+    } else {
+        Write-LogMessage -Message "Sunshine installation completed with required-step failures: $($script:SetupFailures -join '; ')" -Level "Error"
+    }
 
     # Open documentation in browser (only if not running silently)
     if (-not $Silent) {
@@ -486,7 +491,7 @@ if ($Action -eq "install") {
         -Status "Removing firewall rules" `
         -PercentComplete (($currentStep / $totalSteps) * 100)
     $deleteFirewallScript = Join-Path $RootDir "scripts\delete-firewall-rule.bat"
-    Invoke-ScriptIfExist `
+    Invoke-RequiredScript `
         -ScriptPath $deleteFirewallScript `
         -Description "Removing firewall rules" `
         -Emoji "🛡️"
@@ -520,7 +525,7 @@ if ($Action -eq "install") {
         -Status "Uninstalling service" `
         -PercentComplete (($currentStep / $totalSteps) * 100)
     $uninstallServiceScript = Join-Path $RootDir "scripts\uninstall-service.bat"
-    Invoke-ScriptIfExist `
+    Invoke-RequiredScript `
         -ScriptPath $uninstallServiceScript `
         -Description "Removing Windows Service" `
         -Emoji "⚡"
@@ -553,10 +558,17 @@ if ($Action -eq "install") {
     Write-Information ""
 
     Write-Progress -Activity "Uninstalling Sunshine" -Completed
-    Write-FramedText `
-        -Message "✓ Sunshine uninstallation completed successfully!" `
-        -Level "Success"
+    if ($script:SetupFailures.Count -eq 0) {
+        Write-FramedText `
+            -Message "✓ Sunshine uninstallation completed successfully!" `
+            -Level "Success"
+    } else {
+        Write-LogMessage -Message "Sunshine uninstallation completed with required-step failures: $($script:SetupFailures -join '; ')" -Level "Error"
+    }
 }
 
 Write-Information ""
+if ($script:SetupFailures.Count -gt 0) {
+    exit 1
+}
 exit 0
