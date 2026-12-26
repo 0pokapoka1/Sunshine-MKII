@@ -27,7 +27,7 @@ try {
         Assert-True ($parseErrors.Count -eq 0) "PowerShell parse failed: $($candidate.FullName)"
         if ($ast.ParamBlock) {
             foreach ($parameter in $ast.ParamBlock.Parameters) {
-                if ($parameter.DefaultValue -and $parameter.DefaultValue.Extent.Text -match '\\$PSScriptRoot') {
+                if ($parameter.DefaultValue -and $parameter.DefaultValue.Extent.Text -match '\$PSScriptRoot') {
                     throw "Unsafe PSScriptRoot evaluation in a parameter default: $($candidate.FullName)"
                 }
             }
