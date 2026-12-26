@@ -44,6 +44,18 @@ try {
     Assert-True ($afterRemove -ceq $initialPath) "PATH removal did not restore the original value exactly."
     Assert-True ($registryKey.GetValueKind("Path") -eq [Microsoft.Win32.RegistryValueKind]::ExpandString) "PATH registry type changed after removal."
 
+    # A missing PATH value must fail without creating or overwriting one.
+    $missingPathSubKey = $registrySubKey + "\MissingPathValue"
+    $missingPathKey = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey($missingPathSubKey)
+    try {
+        & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File $pathScript -Action add -InstallRoot $pathInstallRoot -RegistryPath ("HKCU:\" + $missingPathSubKey)
+        $missingPathExit = $LASTEXITCODE
+        Assert-True ($missingPathExit -ne 0) "PATH updater accepted a missing registry value."
+        Assert-True (-not ($missingPathKey.GetValueNames() -contains "Path")) "PATH updater created a partial value after read failure."
+    } finally {
+        $missingPathKey.Dispose()
+    }
+
     # Verify the default root calculation matches CMake's flattened scripts install layout.
     $defaultLayoutRoot = Join-Path $tempRoot "Default Layout Install"
     $defaultScripts = Join-Path $defaultLayoutRoot "scripts"
