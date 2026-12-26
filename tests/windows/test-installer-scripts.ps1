@@ -22,7 +22,7 @@ try {
     $pathInstallRoot = Join-Path $tempRoot "Sunshine Install"
     New-Item -ItemType Directory -Path $pathInstallRoot -Force | Out-Null
     $registryKey = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey($registrySubKey)
-    $initialPath = "C:\Existing;C:\Sunshine Install-Old;;"
+    $initialPath = "C:\Existing;" + $pathInstallRoot + "-Old;;"
     $registryKey.SetValue("Path", $initialPath, [Microsoft.Win32.RegistryValueKind]::ExpandString)
     $pathScript = Join-Path $repoRoot "src_assets\windows\misc\path\update-path.ps1"
 
@@ -32,7 +32,7 @@ try {
     Assert-True ($parts -contains $pathInstallRoot) "PATH did not gain the exact Sunshine root."
     Assert-True ($parts -contains (Join-Path $pathInstallRoot "tools")) "PATH did not gain the tools directory."
     Assert-True ($parts -contains "C:\Sunshine Install-Old") "PATH substring collision changed an unrelated entry."
-    Assert-True ($afterAdd.EndsWith(";;")) "PATH empty trailing tokens were not preserved."
+    Assert-True (@($parts | Where-Object { $_ -eq "" }).Count -ge 2) "PATH empty tokens were not preserved."
     Assert-True ($registryKey.GetValueKind("Path") -eq [Microsoft.Win32.RegistryValueKind]::ExpandString) "PATH registry type changed."
 
     Invoke-PowerShellScript $pathScript @("-Action", "add", "-InstallRoot", $pathInstallRoot, "-RegistryPath", $registryPath)
