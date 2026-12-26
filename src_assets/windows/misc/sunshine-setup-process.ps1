@@ -216,6 +216,28 @@ function Invoke-ScriptIfExist {
         -FailureTarget $ScriptPath
 }
 
+# Execute a required setup script and collect failures for the installer exit code.
+function Invoke-RequiredScript {
+    param(
+        [Parameter(Mandatory=$true)][string]$ScriptPath,
+        [string]$Arguments = "",
+        [string]$Description = "",
+        [string]$Emoji = "🔧"
+    )
+
+    if (-not (Test-Path -LiteralPath $ScriptPath -PathType Leaf)) {
+        Write-LogMessage -Message "Required setup script is missing: $ScriptPath" -Level "Error"
+        $script:SetupFailures.Add("Missing required script: $ScriptPath")
+        return 1
+    }
+
+    $result = Invoke-ScriptIfExist -ScriptPath $ScriptPath -Arguments $Arguments -Description $Description -Emoji $Emoji
+    if ($result -ne 0) {
+        $script:SetupFailures.Add("Setup script failed (exit code $result): $ScriptPath")
+    }
+    return $result
+}
+
 # Execute sunshine.exe with arguments if it exists.
 function Invoke-SunshineIfExist {
     <#
