@@ -467,17 +467,17 @@ if ($Action -eq "install") {
 
     # Finalize service state and legacy config cleanup only after all required steps succeeded.
     if ($script:SetupFailures.Count -eq 0) {
+        Invoke-RequiredScript `
+            -ScriptPath $migrateConfigScript `
+            -Arguments "finalize" `
+            -Description "Finalizing verified configuration migration" `
+            -Emoji "🧹"
         $finalizeServiceScript = Join-Path $RootDir "scripts\install-service.bat"
         Invoke-RequiredScript `
             -ScriptPath $finalizeServiceScript `
             -Arguments "finalize" `
             -Description "Finalizing service startup configuration" `
             -Emoji "⚡"
-        Invoke-RequiredScript `
-            -ScriptPath $migrateConfigScript `
-            -Arguments "finalize" `
-            -Description "Finalizing verified configuration migration" `
-            -Emoji "🧹"
     }
 
     Write-Progress -Activity "Installing Sunshine" -Completed
