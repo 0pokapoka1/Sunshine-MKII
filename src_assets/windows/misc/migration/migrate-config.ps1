@@ -145,12 +145,21 @@ try {
         }
     }
 
+    function Set-CredentialsAcl {
+        param([string]$Path)
+        Invoke-Icacls @($Path, "/reset", "/T", "/C")
+        Invoke-Icacls @($Path, "/inheritance:r", "/T", "/C")
+        Invoke-Icacls @($Path, "/grant:r", "*S-1-5-18:(OI)(CI)(F)", "*S-1-5-32-544:(OI)(CI)(F)", "/T", "/C")
+        Invoke-Icacls @($Path, "/remove:g", "*S-1-5-32-545", "/T", "/C")
+    }
+
     $credentials = Join-Path $ConfigDir "credentials"
     if (Test-Path -LiteralPath $credentials -PathType Container) {
-        Invoke-Icacls @($credentials, "/reset", "/T", "/C")
-        Invoke-Icacls @($credentials, "/inheritance:r", "/T", "/C")
-        Invoke-Icacls @($credentials, "/grant:r", "*S-1-5-18:(OI)(CI)(F)", "*S-1-5-32-544:(OI)(CI)(F)", "/T", "/C")
-        Invoke-Icacls @($credentials, "/remove:g", "*S-1-5-32-545", "/T", "/C")
+        Set-CredentialsAcl -Path $credentials
+    }
+    $legacyCredentials = Join-Path $InstallRoot "credentials"
+    if (Test-Path -LiteralPath $legacyCredentials -PathType Container) {
+        Set-CredentialsAcl -Path $legacyCredentials
     }
 
     Write-Output "Configuration migration completed."
