@@ -549,6 +549,9 @@ if ($Action -eq "install") {
             $failure = "Zako driver cleanup did not complete (exit code $uninstallVmouseResult); aborting uninstall so the cleanup script and recovery payload remain available."
             $script:SetupFailures.Add($failure)
             Write-LogMessage -Message $failure -Level "Error"
+            Write-LogMessage -Message "Sunshine service and application files will be retained so driver cleanup can be retried." -Level "Warning"
+            Write-Progress -Activity "Uninstalling Sunshine" -Completed
+            exit 1
         }
     }
     Write-Information ""
