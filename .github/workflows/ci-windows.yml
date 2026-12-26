@@ -198,6 +198,31 @@ jobs:
           # uv.lock pins external artifacts; the reviewed local lizardbyte-common build hook is required.
           uv sync "${uv_sync_args[@]}"  # NOSONAR(githubactions:S8541, githubactions:S8544)
 
+      - name: Validate Windows installer scripts
+        shell: pwsh
+        run: |
+          $scriptPaths = @(
+            Get-ChildItem "src_assets/windows/misc" -Filter "*.ps1" -Recurse | Select-Object -ExpandProperty FullName
+          )
+          foreach ($scriptPath in $scriptPaths) {
+            $tokens = $null
+            $parseErrors = $null
+            $null = [System.Management.Automation.Language.Parser]::ParseFile(
+              (Resolve-Path $scriptPath).Path,
+              [ref]$tokens,
+              [ref]$parseErrors
+            )
+            if ($parseErrors.Count -gt 0) {
+              $parseErrors | Format-List *
+              throw "PowerShell parse failed: $scriptPath"
+            }
+          }
+          [xml]$wix = Get-Content -Raw "cmake/packaging/wix_resources/sunshine-installer.wxs"
+          & "./tests/windows/test-installer-scripts.ps1"
+          if ($LASTEXITCODE -ne 0) {
+            throw "Windows installer script regression tests failed."
+          }
+
       - name: Build Windows
         shell: msys2 {0}
         env:
@@ -226,31 +251,6 @@ jobs:
           echo "::add-matcher::.github/matchers/gcc.json"
           ninja -C build
           echo "::remove-matcher owner=gcc::"
-
-      - name: Validate Windows installer scripts
-        shell: pwsh
-        run: |
-          $scriptPaths = @(
-            Get-ChildItem "src_assets/windows/misc" -Filter "*.ps1" -Recurse | Select-Object -ExpandProperty FullName
-          )
-          foreach ($scriptPath in $scriptPaths) {
-            $tokens = $null
-            $parseErrors = $null
-            $null = [System.Management.Automation.Language.Parser]::ParseFile(
-              (Resolve-Path $scriptPath).Path,
-              [ref]$tokens,
-              [ref]$parseErrors
-            )
-            if ($parseErrors.Count -gt 0) {
-              $parseErrors | Format-List *
-              throw "PowerShell parse failed: $scriptPath"
-            }
-          }
-          [xml]$wix = Get-Content -Raw "cmake/packaging/wix_resources/sunshine-installer.wxs"
-          & "tests/windows/test-installer-scripts.ps1"
-          if ($LASTEXITCODE -ne 0) {
-            throw "Windows installer script regression tests failed."
-          }
 
       - name: Check Windows linkage
         shell: msys2 {0}
