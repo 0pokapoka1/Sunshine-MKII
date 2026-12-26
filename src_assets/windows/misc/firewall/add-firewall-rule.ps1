@@ -17,11 +17,17 @@ function Test-ManagedLegacyRule {
 try {
     if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw "Sunshine executable is missing: $exe" }
     foreach ($entry in @(@{ Name = $tcpName; Protocol = "TCP" }, @{ Name = $udpName; Protocol = "UDP" })) {
-        $existing = Get-NetFirewallRule -Name $entry.Name -ErrorAction SilentlyContinue
-        if ($existing) { Remove-NetFirewallRule -Name $entry.Name -ErrorAction Stop }
-        New-NetFirewallRule -Name $entry.Name -DisplayName "Sunshine" -Direction Inbound -Action Allow -Protocol $entry.Protocol -Program $exe -Enabled True -Profile Any -ErrorAction Stop | Out-Null
-        $created += $entry.Name
-        $rule = Get-NetFirewallRule -Name $entry.Name -ErrorAction Stop
+        $rule = Get-NetFirewallRule -Name $entry.Name -ErrorAction SilentlyContinue
+        if ($rule) {
+            $application = Get-NetFirewallApplicationFilter -AssociatedNetFirewallRule $rule -ErrorAction Stop
+            $port = Get-NetFirewallPortFilter -AssociatedNetFirewallRule $rule -ErrorAction Stop
+            $valid = $rule.Enabled -eq "True" -and $rule.Direction -eq "Inbound" -and $rule.Action -eq "Allow" -and $port.Protocol -eq $entry.Protocol -and [string]::Equals($application.Program, $exe, [StringComparison]::OrdinalIgnoreCase)
+            if (-not $valid) { throw "Existing rule $($entry.Name) has unexpected settings; it was left unchanged." }
+        } else {
+            New-NetFirewallRule -Name $entry.Name -DisplayName "Sunshine" -Direction Inbound -Action Allow -Protocol $entry.Protocol -Program $exe -Enabled True -Profile Any -ErrorAction Stop | Out-Null
+            $created += $entry.Name
+            $rule = Get-NetFirewallRule -Name $entry.Name -ErrorAction Stop
+        }
         if ($rule.Enabled -ne "True" -or $rule.Direction -ne "Inbound" -or $rule.Action -ne "Allow") { throw "Firewall rule verification failed: $($entry.Name)" }
         $application = Get-NetFirewallApplicationFilter -AssociatedNetFirewallRule $rule -ErrorAction Stop
         if (-not [string]::Equals($application.Program, $exe, [StringComparison]::OrdinalIgnoreCase)) { throw "Firewall application verification failed: $($entry.Name)" }
