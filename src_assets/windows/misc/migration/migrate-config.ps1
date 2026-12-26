@@ -202,7 +202,14 @@ try {
         $sourceApps = Join-Path $InstallRoot "apps.json"
         $destinationApps = Join-Path $ConfigDir "apps.json"
         if (Test-Path -LiteralPath $sourceApps -PathType Leaf) {
-            if (Test-Path -LiteralPath $destinationApps -PathType Leaf) {
+            $sourceAppsItem = Get-Item -LiteralPath $sourceApps -Force
+            if (($sourceAppsItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+                Write-Warning "Preserving legacy apps.json reparse point."
+            } elseif (Test-Path -LiteralPath $destinationApps -PathType Leaf) {
+                $destinationAppsItem = Get-Item -LiteralPath $destinationApps -Force
+                if (($destinationAppsItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+                    Write-Warning "Preserving legacy apps.json because destination is a reparse point."
+                } else {
                 $sourceText = [System.IO.File]::ReadAllText($sourceApps)
                 if ($coversComplete -and (Test-Path -LiteralPath $coversDestination -PathType Container)) {
                     $sourceText = $sourceText.Replace('./covers/', './config/covers/').Replace('.\/covers\/', './config/covers/')
@@ -213,6 +220,7 @@ try {
                 } else {
                     Write-Warning "Preserving legacy apps.json because it differs from the verified config copy."
                 }
+                }
             }
         }
 
@@ -220,7 +228,11 @@ try {
             $source = Join-Path $InstallRoot $name
             $destination = Join-Path $ConfigDir $name
             if ((Test-Path -LiteralPath $source -PathType Leaf) -and (Test-Path -LiteralPath $destination -PathType Leaf)) {
-                if ((Get-FileHashValue $source) -eq (Get-FileHashValue $destination)) {
+                $sourceItem = Get-Item -LiteralPath $source -Force
+                $destinationItem = Get-Item -LiteralPath $destination -Force
+                if ((($sourceItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) -or (($destinationItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)) {
+                    Write-Warning "Preserving legacy file because a source or destination is a reparse point: $source"
+                } elseif ((Get-FileHashValue $source) -eq (Get-FileHashValue $destination)) {
                     Remove-Item -LiteralPath $source -Force -ErrorAction Stop
                 } else {
                     Write-Warning "Preserving conflicting legacy file: $source"
@@ -280,7 +292,6 @@ try {
         Invoke-Icacls @($Path, "/reset", "/T", "/C")
         Invoke-Icacls @($Path, "/inheritance:r", "/T", "/C")
         Invoke-Icacls @($Path, "/grant:r", "*S-1-5-18:(OI)(CI)(F)", "*S-1-5-32-544:(OI)(CI)(F)", "/T", "/C")
-        Invoke-Icacls @($Path, "/remove:g", "*S-1-5-32-545", "/T", "/C")
     }
 
     $credentials = Join-Path $ConfigDir "credentials"
