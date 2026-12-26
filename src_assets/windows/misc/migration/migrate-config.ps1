@@ -24,7 +24,17 @@ $script:MigrationCleanup = [System.Collections.Generic.List[string]]::new()
 function Move-FileSafely {
     param([string]$Source, [string]$Destination)
     if (-not (Test-Path -LiteralPath $Source -PathType Leaf)) { return }
+    $sourceItem = Get-Item -LiteralPath $Source -Force
+    if (($sourceItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+        Write-Warning "Preserving legacy file reparse point without following it: $Source"
+        return
+    }
     if (Test-Path -LiteralPath $Destination) {
+        $destinationItem = Get-Item -LiteralPath $Destination -Force
+        if (($destinationItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+            Write-Warning "Preserving legacy file because destination is a reparse point: $Destination"
+            return
+        }
         if ((Get-FileHashValue $Source) -eq (Get-FileHashValue $Destination)) {
             $script:MigrationCleanup.Add($Source)
         } else {
@@ -53,6 +63,15 @@ function Merge-DirectorySafely {
     param([string]$Source, [string]$Destination)
     if (-not (Test-Path -LiteralPath $Source -PathType Container)) { return $true }
 
+    $sourceRootItem = Get-Item -LiteralPath $Source -Force
+    if (($sourceRootItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+        Write-Warning "Preserving directory reparse point without following it: $Source"
+        return $false
+    }
+    if (Test-Path -LiteralPath $Destination -PathType Leaf) {
+        Write-Warning "Preserving legacy directory because its destination is a file: $Destination"
+        return $false
+    }
     $entries = @(Get-ChildItem -LiteralPath $Source -Force -Recurse)
     $files = @($entries | Where-Object { -not $_.PSIsContainer })
 
@@ -64,10 +83,30 @@ function Merge-DirectorySafely {
             return $false
         }
     }
+    foreach ($entry in $entries | Where-Object { $_.PSIsContainer }) {
+        $relative = $entry.FullName.Substring($Source.TrimEnd('\').Length).TrimStart('\')
+        $targetDirectory = Join-Path $Destination $relative
+        if (Test-Path -LiteralPath $targetDirectory -PathType Leaf) {
+            Write-Warning "Preserving complete legacy directory because a destination directory conflicts: $targetDirectory"
+            return $false
+        }
+        if (Test-Path -LiteralPath $targetDirectory) {
+            $targetItem = Get-Item -LiteralPath $targetDirectory -Force
+            if (($targetItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+                Write-Warning "Preserving complete legacy directory because destination is a reparse point: $targetDirectory"
+                return $false
+            }
+        }
+    }
     foreach ($file in $files) {
         $relative = $file.FullName.Substring($Source.TrimEnd('\').Length).TrimStart('\')
         $target = Join-Path $Destination $relative
         if (Test-Path -LiteralPath $target -PathType Leaf) {
+            $targetItem = Get-Item -LiteralPath $target -Force
+            if (($targetItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+                Write-Warning "Preserving complete legacy directory because destination file is a reparse point: $target"
+                return $false
+            }
             if ((Get-FileHashValue $file.FullName) -ne (Get-FileHashValue $target)) {
                 Write-Warning "Preserving complete legacy directory because a destination file conflicts: $($file.FullName)"
                 return $false
@@ -151,6 +190,16 @@ try {
 
     function Set-CredentialsAcl {
         param([string]$Path)
+        $rootItem = Get-Item -LiteralPath $Path -Force
+        if (($rootItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+            throw "Refusing to change credentials ACL through a reparse point: $Path"
+        }
+        $reparseEntries = @(Get-ChildItem -LiteralPath $Path -Force -Recurse | Where-Object {
+            ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0
+        })
+        if ($reparseEntries.Count -gt 0) {
+            throw "Refusing to change credentials ACL because the directory contains reparse points: $Path"
+        }
         Invoke-Icacls @($Path, "/reset", "/T", "/C")
         Invoke-Icacls @($Path, "/inheritance:r", "/T", "/C")
         Invoke-Icacls @($Path, "/grant:r", "*S-1-5-18:(OI)(CI)(F)", "*S-1-5-32-544:(OI)(CI)(F)", "/T", "/C")
