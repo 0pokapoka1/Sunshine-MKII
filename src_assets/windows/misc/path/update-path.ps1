@@ -2,7 +2,7 @@ param(
     [Parameter(Mandatory=$true)]
     [ValidateSet("add", "remove")]
     [string]$Action,
-    [string]$InstallRoot = (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)),
+    [string]$InstallRoot = (Split-Path -Parent $PSScriptRoot),
     [string]$RegistryPath = "HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment"
 )
 
