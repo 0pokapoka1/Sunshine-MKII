@@ -79,9 +79,10 @@ function Get-SavedStartType {
     $selected = $found[0]
     $conflicts = @($found | Where-Object { $_.Value -ne $selected.Value })
     if ($conflicts.Count -gt 0) {
-        Write-Warning "Conflicting legacy service start-type files were found; using the highest-priority value '$($selected.Value)' and preserving conflicting files."
+        Write-Warning "Conflicting legacy service start-type files were found; using the highest-priority value '$($selected.Value)' and retaining all state files for recovery."
+        return @{ Value = $selected.Value; Sources = @() }
     }
-    $sources = @($found | Where-Object { $_.Value -eq $selected.Value } | ForEach-Object { $_.Source })
+    $sources = @($found | ForEach-Object { $_.Source })
     return @{ Value = $selected.Value; Sources = $sources }
 }
 
