@@ -1,11 +1,11 @@
 param(
-    [string]$InstallRoot = (Split-Path -Parent $PSScriptRoot),
+    [string]$InstallRoot,
     [switch]$Finalize
 )
 $ErrorActionPreference = "Stop"
 $serviceName = "SunshineService"
 $legacyName = "sunshinesvc"
-$serviceBin = Join-Path $InstallRoot "tools\sunshinesvc.exe"
+$serviceBin = $null
 $stateDir = Join-Path $env:ProgramData "LizardByte\Sunshine"
 $stateFile = Join-Path $stateDir "service_start_type.txt"
 $previousConfiguration = $null
@@ -96,6 +96,13 @@ try {
         Write-Output "Saved service startup state finalized."
         exit 0
     }
+    if ([string]::IsNullOrWhiteSpace($InstallRoot)) {
+        $scriptFile = $MyInvocation.MyCommand.Path
+        if ([string]::IsNullOrWhiteSpace($scriptFile)) { throw "Cannot determine the service script path for the default install root." }
+        $InstallRoot = Split-Path -Parent (Split-Path -Parent $scriptFile)
+    }
+    $InstallRoot = [System.IO.Path]::GetFullPath($InstallRoot)
+    $serviceBin = Join-Path $InstallRoot "tools\sunshinesvc.exe"
     if (-not (Test-Path -LiteralPath $serviceBin -PathType Leaf)) {
         throw "Required service executable is missing: $serviceBin"
     }

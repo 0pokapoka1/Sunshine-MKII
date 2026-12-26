@@ -18,6 +18,22 @@ function Invoke-PowerShellScript {
 try {
     New-Item -ItemType Directory -Path $tempRoot -Force | Out-Null
 
+    # Parameter defaults must not evaluate PSScriptRoot before script execution.
+    $miscScripts = Join-Path $repoRoot "src_assets\windows\misc"
+    foreach ($candidate in Get-ChildItem -LiteralPath $miscScripts -Filter "*.ps1" -Recurse) {
+        $tokens = $null
+        $parseErrors = $null
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile($candidate.FullName, [ref]$tokens, [ref]$parseErrors)
+        Assert-True ($parseErrors.Count -eq 0) "PowerShell parse failed: $($candidate.FullName)"
+        if ($ast.ParamBlock) {
+            foreach ($parameter in $ast.ParamBlock.Parameters) {
+                if ($parameter.DefaultValue -and $parameter.DefaultValue.Extent.Text -match '\\$PSScriptRoot') {
+                    throw "Unsafe PSScriptRoot evaluation in a parameter default: $($candidate.FullName)"
+                }
+            }
+        }
+    }
+
     # PATH updater: exact-token matching, idempotence, removal, and registry type preservation.
     $pathInstallRoot = Join-Path $tempRoot "Sunshine Install"
     New-Item -ItemType Directory -Path $pathInstallRoot -Force | Out-Null
@@ -162,6 +178,34 @@ try {
     [IO.File]::WriteAllText((Join-Path $defaultMigrationRoot "sunshine.conf"), "default-root-config")
     Invoke-PowerShellScript (Join-Path $defaultMigrationScripts "migrate-config.ps1") @()
     Assert-True ((Get-Content (Join-Path $defaultMigrationRoot "config\sunshine.conf") -Raw) -eq "default-root-config") "Default migration install-root resolution is incorrect."
+
+    # Service script default-root resolution is exercised from the flattened install layout.
+    $defaultServiceRoot = Join-Path $tempRoot "Default Service Install"
+    $defaultServiceScripts = Join-Path $defaultServiceRoot "scripts"
+    New-Item -ItemType Directory -Path $defaultServiceScripts -Force | Out-Null
+    $serviceInstallerScript = Join-Path $repoRoot "src_assets\windows\misc\service\install-service.ps1"
+    Copy-Item -LiteralPath $serviceInstallerScript -Destination (Join-Path $defaultServiceScripts "install-service.ps1")
+    $serviceProgramData = Join-Path $tempRoot "Default Service ProgramData"
+    $serviceLocalData = Join-Path $tempRoot "Default Service LocalData"
+    $serviceStateName = "LizardByte\Sunshine\service_start_type.txt"
+    $defaultProgramState = Join-Path $serviceProgramData $serviceStateName
+    $defaultLocalState = Join-Path $serviceLocalData $serviceStateName
+    New-Item -ItemType Directory -Path (Split-Path -Parent $defaultProgramState) -Force | Out-Null
+    New-Item -ItemType Directory -Path (Split-Path -Parent $defaultLocalState) -Force | Out-Null
+    [IO.File]::WriteAllText($defaultProgramState, "3")
+    [IO.File]::WriteAllText($defaultLocalState, "3")
+    $previousProgramData = $env:ProgramData
+    $previousLocalAppData = $env:LOCALAPPDATA
+    try {
+        $env:ProgramData = $serviceProgramData
+        $env:LOCALAPPDATA = $serviceLocalData
+        Invoke-PowerShellScript (Join-Path $defaultServiceScripts "install-service.ps1") @("-Finalize")
+    } finally {
+        $env:ProgramData = $previousProgramData
+        $env:LOCALAPPDATA = $previousLocalAppData
+    }
+    Assert-True (-not (Test-Path $defaultProgramState)) "Default-layout service finalization did not clean ProgramData state."
+    Assert-True (-not (Test-Path $defaultLocalState)) "Default-layout service finalization did not clean legacy LocalAppData state."
 
     # A conflicting cover must remain at the legacy path and prevent unsafe path rewriting.
     $conflictRoot = Join-Path $tempRoot "Conflict Install"

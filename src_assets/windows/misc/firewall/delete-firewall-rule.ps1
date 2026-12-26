@@ -1,10 +1,16 @@
 param(
-    [string]$InstallRoot = (Split-Path -Parent $PSScriptRoot)
+    [string]$InstallRoot
 )
 $ErrorActionPreference = "Stop"
-$exe = [System.IO.Path]::GetFullPath((Join-Path $InstallRoot "sunshine.exe"))
 $managedNames = @("LizardByte.Sunshine.TCP", "LizardByte.Sunshine.UDP")
 try {
+    if ([string]::IsNullOrWhiteSpace($InstallRoot)) {
+        $scriptFile = $MyInvocation.MyCommand.Path
+        if ([string]::IsNullOrWhiteSpace($scriptFile)) { throw "Cannot determine the firewall script path for the default install root." }
+        $InstallRoot = Split-Path -Parent (Split-Path -Parent $scriptFile)
+    }
+    $InstallRoot = [System.IO.Path]::GetFullPath($InstallRoot)
+    $exe = Join-Path $InstallRoot "sunshine.exe"
     foreach ($name in $managedNames) { Remove-NetFirewallRule -Name $name -ErrorAction SilentlyContinue }
     $legacy = Get-NetFirewallRule -DisplayName "Sunshine" -ErrorAction SilentlyContinue
     foreach ($rule in $legacy) {

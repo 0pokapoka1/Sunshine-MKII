@@ -1,8 +1,7 @@
 param(
-    [string]$InstallRoot = (Split-Path -Parent $PSScriptRoot)
+    [string]$InstallRoot
 )
 $ErrorActionPreference = "Stop"
-$exe = [System.IO.Path]::GetFullPath((Join-Path $InstallRoot "sunshine.exe"))
 $tcpName = "LizardByte.Sunshine.TCP"
 $udpName = "LizardByte.Sunshine.UDP"
 $created = @()
@@ -15,6 +14,13 @@ function Test-ManagedLegacyRule {
     return $false
 }
 try {
+    if ([string]::IsNullOrWhiteSpace($InstallRoot)) {
+        $scriptFile = $MyInvocation.MyCommand.Path
+        if ([string]::IsNullOrWhiteSpace($scriptFile)) { throw "Cannot determine the firewall script path for the default install root." }
+        $InstallRoot = Split-Path -Parent (Split-Path -Parent $scriptFile)
+    }
+    $InstallRoot = [System.IO.Path]::GetFullPath($InstallRoot)
+    $exe = Join-Path $InstallRoot "sunshine.exe"
     if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw "Sunshine executable is missing: $exe" }
     foreach ($entry in @(@{ Name = $tcpName; Protocol = "TCP" }, @{ Name = $udpName; Protocol = "UDP" })) {
         $rule = Get-NetFirewallRule -Name $entry.Name -ErrorAction SilentlyContinue

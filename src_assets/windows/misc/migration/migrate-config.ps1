@@ -274,7 +274,12 @@ try {
             $temp = "$appsFile.migrating-$([guid]::NewGuid().ToString('N'))"
             try {
                 [System.IO.File]::WriteAllText($temp, $updated, (New-Object System.Text.UTF8Encoding($false)))
-                [System.IO.File]::Replace($temp, $appsFile, $null)
+                $backup = "$appsFile.backup-$([guid]::NewGuid().ToString('N'))"
+                [System.IO.File]::Replace($temp, $appsFile, $backup)
+                if (Test-Path -LiteralPath $backup) {
+                    try { Remove-Item -LiteralPath $backup -Force -ErrorAction Stop }
+                    catch { Write-Warning "Updated apps.json, but could not remove its temporary replacement backup: $backup" }
+                }
             } finally {
                 if (Test-Path -LiteralPath $temp) { Remove-Item -LiteralPath $temp -Force }
             }
