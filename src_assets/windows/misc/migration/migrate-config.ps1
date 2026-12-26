@@ -259,6 +259,20 @@ try {
         exit 0
     }
 
+    # The installer may invoke migration before the config directory exists.
+    # Create and validate the destination root before moving any legacy files.
+    if (Test-Path -LiteralPath $ConfigDir) {
+        $configItem = Get-Item -LiteralPath $ConfigDir -Force
+        if (-not $configItem.PSIsContainer) {
+            throw "Configuration destination exists but is not a directory: $ConfigDir"
+        }
+        if (($configItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+            throw "Refusing to migrate configuration through a reparse point: $ConfigDir"
+        }
+    } else {
+        New-Item -ItemType Directory -Path $ConfigDir -Force | Out-Null
+    }
+
     foreach ($name in @("apps.json", "sunshine.conf", "sunshine_state.json")) {
         Move-FileSafely -Source (Join-Path $InstallRoot $name) -Destination (Join-Path $ConfigDir $name)
     }
