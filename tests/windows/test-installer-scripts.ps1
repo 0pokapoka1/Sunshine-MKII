@@ -31,7 +31,7 @@ try {
     $parts = $afterAdd.Split([char[]]@(';'))
     Assert-True ($parts -contains $pathInstallRoot) "PATH did not gain the exact Sunshine root."
     Assert-True ($parts -contains (Join-Path $pathInstallRoot "tools")) "PATH did not gain the tools directory."
-    Assert-True ($parts -contains "C:\Sunshine Install-Old") "PATH substring collision changed an unrelated entry."
+    Assert-True ($parts -contains ($pathInstallRoot + "-Old")) "PATH substring collision changed an unrelated entry."
     Assert-True (@($parts | Where-Object { $_ -eq "" }).Count -ge 2) "PATH empty tokens were not preserved."
     Assert-True ($registryKey.GetValueKind("Path") -eq [Microsoft.Win32.RegistryValueKind]::ExpandString) "PATH registry type changed."
 
@@ -53,6 +53,8 @@ try {
     [IO.File]::WriteAllText((Join-Path $migrationRoot "sunshine.conf"), "legacy-config")
     [IO.File]::WriteAllText((Join-Path $configRoot "sunshine.conf"), "current-config")
     [IO.File]::WriteAllText((Join-Path $migrationRoot "covers\cover.png"), "cover-data")
+    New-Item -ItemType Directory -Path (Join-Path $migrationRoot "credentials") -Force | Out-Null
+    [IO.File]::WriteAllText((Join-Path $migrationRoot "credentials\secret.json"), "secret-data")
     [IO.File]::WriteAllText((Join-Path $migrationRoot "keep.txt"), "keep-text")
     [IO.File]::WriteAllText((Join-Path $migrationRoot "keep.log"), "keep-log")
     $migrationScript = Join-Path $repoRoot "src_assets\windows\misc\migration\migrate-config.ps1"
@@ -63,6 +65,13 @@ try {
     Assert-True ((Get-Content (Join-Path $configRoot "sunshine.conf") -Raw) -eq "current-config") "Existing config was overwritten."
     Assert-True ((Get-Content (Join-Path $migrationRoot "sunshine.conf") -Raw) -eq "legacy-config") "Conflicting legacy config was deleted."
     Assert-True (Test-Path (Join-Path $configRoot "covers\cover.png")) "Cover image was not migrated."
+    $credentialFile = Join-Path $configRoot "credentials\secret.json"
+    Assert-True (Test-Path $credentialFile) "Credentials were not migrated."
+    $credentialAcl = Get-Acl -LiteralPath $credentialFile
+    $credentialSids = @($credentialAcl.Access | ForEach-Object { $_.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value })
+    Assert-True ($credentialSids -contains "S-1-5-18") "SYSTEM does not have an explicit credentials ACL."
+    Assert-True ($credentialSids -contains "S-1-5-32-544") "Administrators do not have an explicit credentials ACL."
+    Assert-True ($credentialSids -notcontains "S-1-5-32-545") "Users still have an explicit credentials ACL."
     Assert-True (Test-Path (Join-Path $migrationRoot "keep.txt")) "Unrelated TXT file was deleted."
     Assert-True (Test-Path (Join-Path $migrationRoot "keep.log")) "Unrelated LOG file was deleted."
     Invoke-PowerShellScript $migrationScript @("-InstallRoot", $migrationRoot)
