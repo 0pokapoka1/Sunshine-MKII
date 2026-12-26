@@ -1,5 +1,6 @@
 param(
-    [string]$InstallRoot = (Split-Path -Parent $PSScriptRoot)
+    [string]$InstallRoot = (Split-Path -Parent $PSScriptRoot),
+    [switch]$Finalize
 )
 $ErrorActionPreference = "Stop"
 $serviceName = "SunshineService"
@@ -64,19 +65,36 @@ function Get-SavedStartType {
         (Join-Path $env:LOCALAPPDATA "LizardByte\Sunshine\service_start_type.txt"),
         (Join-Path $env:SystemRoot "System32\config\systemprofile\AppData\Local\LizardByte\Sunshine\service_start_type.txt")
     ) | Select-Object -Unique
+    $found = @()
     foreach ($candidate in $candidates) {
         if (Test-Path -LiteralPath $candidate -PathType Leaf) {
             $saved = (Get-Content -LiteralPath $candidate -Raw).Trim()
-            if ($saved -in @("2-delayed", "2", "3", "4")) {
-                return @{ Value = $saved; Source = $candidate }
+            if ($saved -notin @("2-delayed", "2", "3", "4")) {
+                throw "Invalid saved service start type in $candidate. The file was retained."
             }
-            throw "Invalid saved service start type in $candidate. The file was retained."
+            $found += @{ Value = $saved; Source = $candidate }
         }
     }
-    return @{ Value = "demand"; Source = $null }
+    if ($found.Count -eq 0) { return @{ Value = "demand"; Sources = @() } }
+    $selected = $found[0]
+    $conflicts = @($found | Where-Object { $_.Value -ne $selected.Value })
+    if ($conflicts.Count -gt 0) {
+        Write-Warning "Conflicting legacy service start-type files were found; using the highest-priority value '$($selected.Value)' and preserving conflicting files."
+    }
+    $sources = @($found | Where-Object { $_.Value -eq $selected.Value } | ForEach-Object { $_.Source })
+    return @{ Value = $selected.Value; Sources = $sources }
 }
 
 try {
+    if ([string]::IsNullOrWhiteSpace($env:ProgramData)) { throw "ProgramData is not defined." }
+    if ($Finalize) {
+        $savedState = Get-SavedStartType
+        foreach ($source in $savedState.Sources) {
+            Remove-Item -LiteralPath $source -Force -ErrorAction Stop
+        }
+        Write-Output "Saved service startup state finalized."
+        exit 0
+    }
     if (-not (Test-Path -LiteralPath $serviceBin -PathType Leaf)) {
         throw "Required service executable is missing: $serviceBin"
     }
@@ -142,7 +160,6 @@ try {
         }
     }
 
-    if ($saved.Source) { Remove-Item -LiteralPath $saved.Source -Force }
     if ($startType -eq "disabled") { Write-Output "$serviceName installed; its disabled startup state was preserved." } else { Write-Output "$serviceName installed and running." }
     exit 0
 } catch {
