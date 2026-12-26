@@ -7,6 +7,9 @@ $legacyName = "sunshinesvc"
 $serviceBin = Join-Path $InstallRoot "tools\sunshinesvc.exe"
 $stateDir = Join-Path $env:ProgramData "LizardByte\Sunshine"
 $stateFile = Join-Path $stateDir "service_start_type.txt"
+$previousConfiguration = $null
+$previousWasRunning = $false
+$attemptedCreate = $false
 
 function Invoke-Sc {
     param([string[]]$Arguments)
@@ -91,9 +94,9 @@ try {
 
     Stop-AndRemoveService -Name $legacyName
     $existing = Get-ServiceState $serviceName
-    $binPath = 'binPath= "' + $serviceBin + '"'
-    $startArg = "start= $startType"
     if ($null -ne $existing) {
+        $previousConfiguration = Get-ServiceConfiguration -Name $serviceName
+        $previousWasRunning = ($existing -eq "RUNNING")
         if ($existing -ne "STOPPED") {
             & "$env:SystemRoot\System32\sc.exe" stop $serviceName | Out-Null
             if ($LASTEXITCODE -ne 0 -and (Get-ServiceState $serviceName) -ne "STOPPED") {
@@ -107,6 +110,7 @@ try {
         }
         Invoke-Sc @("config", $serviceName, "binPath=", ('"' + $serviceBin + '"'), "start=", $startType)
     } else {
+        $attemptedCreate = $true
         Invoke-Sc @("create", $serviceName, "binPath=", ('"' + $serviceBin + '"'), "start=", $startType, "DisplayName=", "Sunshine Service")
     }
 
@@ -142,6 +146,59 @@ try {
     if ($startType -eq "disabled") { Write-Output "$serviceName installed; its disabled startup state was preserved." } else { Write-Output "$serviceName installed and running." }
     exit 0
 } catch {
-    Write-Error "Service installation failed: $($_.Exception.Message)"
+    $failureMessage = $_.Exception.Message
+
+    if ($attemptedCreate) {
+        try {
+            Stop-AndRemoveService -Name $serviceName
+        } catch {
+            Write-Warning "The newly created service could not be rolled back cleanly: $($_.Exception.Message)"
+        }
+    } elseif ($null -ne $previousConfiguration) {
+        try {
+            $currentState = Get-ServiceState $serviceName
+            if ($null -eq $currentState) { throw "The previous SunshineService disappeared during installation." }
+            if ($currentState -ne "STOPPED") {
+                & "$env:SystemRoot\System32\sc.exe" stop $serviceName | Out-Null
+                if ($LASTEXITCODE -ne 0 -and (Get-ServiceState $serviceName) -ne "STOPPED") {
+                    throw "Could not stop the reconfigured service for rollback."
+                }
+                $deadline = (Get-Date).AddSeconds(30)
+                while ((Get-ServiceState $serviceName) -ne "STOPPED") {
+                    if ((Get-Date) -ge $deadline) { throw "Timed out stopping the reconfigured service for rollback." }
+                    Start-Sleep -Milliseconds 500
+                }
+            }
+
+            $restoreStartType = switch ($previousConfiguration.StartCode) {
+                "0" { "boot" }
+                "1" { "system" }
+                "2" { if ($previousConfiguration.Text -match '\(DELAYED\)') { "delayed-auto" } else { "auto" } }
+                "3" { "demand" }
+                "4" { "disabled" }
+                default { throw "Unsupported previous service start type: $($previousConfiguration.StartCode)" }
+            }
+            Invoke-Sc @("config", $serviceName, "binPath=", ('"' + $previousConfiguration.BinaryPath + '"'), "start=", $restoreStartType)
+            $restoredConfiguration = Get-ServiceConfiguration -Name $serviceName
+            if (-not [string]::Equals($restoredConfiguration.BinaryPath, $previousConfiguration.BinaryPath, [StringComparison]::OrdinalIgnoreCase) -or $restoredConfiguration.StartCode -ne $previousConfiguration.StartCode) {
+                throw "Previous service configuration could not be verified after rollback."
+            }
+            if ($previousWasRunning) {
+                & "$env:SystemRoot\System32\sc.exe" start $serviceName | Out-Null
+                if ($LASTEXITCODE -ne 0 -and (Get-ServiceState $serviceName) -ne "RUNNING") {
+                    throw "Could not restart the previous SunshineService after rollback."
+                }
+                $deadline = (Get-Date).AddSeconds(30)
+                while ((Get-ServiceState $serviceName) -ne "RUNNING") {
+                    if ((Get-Date) -ge $deadline) { throw "Timed out restarting the previous SunshineService after rollback." }
+                    Start-Sleep -Milliseconds 500
+                }
+            }
+        } catch {
+            Write-Warning "The previous SunshineService configuration could not be fully restored: $($_.Exception.Message)"
+        }
+    }
+
+    Write-Error "Service installation failed: $failureMessage"
     exit 1
 }
