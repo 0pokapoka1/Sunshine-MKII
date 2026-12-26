@@ -119,9 +119,9 @@ try {
     [IO.File]::WriteAllText($failingBatch, "@echo off" + [Environment]::NewLine + "exit /b 23" + [Environment]::NewLine)
     $successfulBatch = Join-Path $batchDir "returns-0.bat"
     [IO.File]::WriteAllText($successfulBatch, "@echo off" + [Environment]::NewLine + "exit /b 0" + [Environment]::NewLine)
-    $failedResult = $null
-    try { $failedResult = Invoke-RequiredScript -ScriptPath $failingBatch } catch { $failedResult = 23 }
-    Assert-True ($failedResult -eq 23) "Required batch wrapper did not propagate its exit code."
+    $failedMessage = ""
+    try { Invoke-RequiredScript -ScriptPath $failingBatch } catch { $failedMessage = $_.Exception.Message }
+    Assert-True ($failedMessage -match "exit code 23") "Required batch wrapper did not propagate its exit code."
     Assert-True ($script:SetupFailures.Count -eq 1) "Required batch failure was not recorded."
     $successResult = Invoke-RequiredScript -ScriptPath $successfulBatch
     Assert-True ($successResult -eq 0) "Successful required batch script returned an error."
