@@ -15,14 +15,23 @@ endif()
 SET(CPACK_NSIS_EXTRA_INSTALL_COMMANDS
         "${CPACK_NSIS_EXTRA_INSTALL_COMMANDS}
         ${NSIS_LOGSET_COMMAND}
-        IfSilent +3 0
+        IfSilent install_silent install_interactive
+        install_interactive:
         nsExec::ExecToLog \
           'powershell -ExecutionPolicy Bypass \
           -File \\\"$INSTDIR\\\\scripts\\\\sunshine-setup.ps1\\\" -Action install'
-        Goto +2
+        Pop $R4
+        StrCmp $R4 "0" install_done
+        MessageBox MB_ICONSTOP "Sunshine setup failed (exit code: $R4). Installation will be stopped."
+        Abort
+        install_silent:
         nsExec::ExecToLog \
           'powershell -ExecutionPolicy Bypass \
           -File \\\"$INSTDIR\\\\scripts\\\\sunshine-setup.ps1\\\" -Action install -Silent'
+        Pop $R4
+        StrCmp $R4 "0" install_done
+        MessageBox MB_ICONSTOP "Sunshine setup failed (exit code: $R4). Installation will be stopped."
+        Abort
         install_done:
         ")
 
@@ -45,11 +54,21 @@ set(CPACK_NSIS_EXTRA_UNINSTALL_COMMANDS
         nsExec::ExecToLog \
           'powershell -ExecutionPolicy Bypass \
           -File \\\"$INSTDIR\\\\scripts\\\\sunshine-setup.ps1\\\" -Action uninstall -PreserveVmouseDriver'
+        Pop $R4
+        StrCmp $R4 "0" vmouse_uninstall_upgrade_ok
+        MessageBox MB_ICONSTOP "Sunshine cleanup failed (exit code: $R4). Upgrade will be stopped."
+        Abort
+        vmouse_uninstall_upgrade_ok:
         Goto vmouse_uninstall_done
         vmouse_uninstall_full:
         nsExec::ExecToLog \
           'powershell -ExecutionPolicy Bypass \
           -File \\\"$INSTDIR\\\\scripts\\\\sunshine-setup.ps1\\\" -Action uninstall'
+        Pop $R4
+        StrCmp $R4 "0" vmouse_uninstall_full_ok
+        MessageBox MB_ICONSTOP "Sunshine cleanup failed (exit code: $R4). Uninstallation will be stopped."
+        Abort
+        vmouse_uninstall_full_ok:
         vmouse_uninstall_done:
         MessageBox MB_YESNO|MB_ICONQUESTION \
           'Do you want to remove $INSTDIR (this includes the configuration, cover images, and settings)?' \
