@@ -403,10 +403,14 @@ if ($Action -eq "install") {
         -Status "Configuring firewall" `
         -PercentComplete (($currentStep / $totalSteps) * 100)
     $addFirewallScript = Join-Path $RootDir "scripts\add-firewall-rule.bat"
-    Invoke-RequiredScript `
-        -ScriptPath $addFirewallScript `
-        -Description "Adding firewall rules" `
-        -Emoji "🛡️"
+    if (Test-Path -LiteralPath $addFirewallScript -PathType Leaf) {
+        Invoke-RequiredScript `
+            -ScriptPath $addFirewallScript `
+            -Description "Adding firewall rules" `
+            -Emoji "🛡️"
+    } else {
+        Write-LogMessage -Message "Firewall component is not installed; skipping firewall configuration." -Level "Information"
+    }
     Write-Information ""
 
     # 4. Stage and install the signed Zako Virtual Mouse driver before starting SunshineService.
@@ -447,10 +451,14 @@ if ($Action -eq "install") {
         -Status "Configuring autostart" `
         -PercentComplete (($currentStep / $totalSteps) * 100)
     $autostartScript = Join-Path $RootDir "scripts\autostart-service.bat"
-    Invoke-RequiredScript `
-        -ScriptPath $autostartScript `
-        -Description "Configuring autostart" `
-        -Emoji "🚀"
+    if (Test-Path -LiteralPath $autostartScript -PathType Leaf) {
+        Invoke-RequiredScript `
+            -ScriptPath $autostartScript `
+            -Description "Configuring autostart" `
+            -Emoji "🚀"
+    } else {
+        Write-LogMessage -Message "Automatic startup component is not selected; preserving the service startup mode." -Level "Information"
+    }
     Write-Information ""
 
     Write-Progress -Activity "Installing Sunshine" -Completed
@@ -493,10 +501,14 @@ if ($Action -eq "install") {
         -Status "Removing firewall rules" `
         -PercentComplete (($currentStep / $totalSteps) * 100)
     $deleteFirewallScript = Join-Path $RootDir "scripts\delete-firewall-rule.bat"
-    Invoke-RequiredScript `
-        -ScriptPath $deleteFirewallScript `
-        -Description "Removing firewall rules" `
-        -Emoji "🛡️"
+    if (Test-Path -LiteralPath $deleteFirewallScript -PathType Leaf) {
+        Invoke-RequiredScript `
+            -ScriptPath $deleteFirewallScript `
+            -Description "Removing firewall rules" `
+            -Emoji "🛡️"
+    } else {
+        Write-LogMessage -Message "Firewall component is not installed; skipping firewall cleanup." -Level "Information"
+    }
     Write-Information ""
 
     # 2. Remove the Zako Virtual Mouse device and package only on a full uninstall.
