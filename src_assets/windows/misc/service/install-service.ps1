@@ -1,0 +1,118 @@
+param(
+    [string]$InstallRoot = (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))
+)
+$ErrorActionPreference = "Stop"
+$serviceName = "SunshineService"
+$legacyName = "sunshinesvc"
+$serviceBin = Join-Path $InstallRoot "tools\sunshinesvc.exe"
+$stateDir = Join-Path $env:ProgramData "LizardByte\Sunshine"
+$stateFile = Join-Path $stateDir "service_start_type.txt"
+
+function Invoke-Sc {
+    param([string[]]$Arguments)
+    & "$env:SystemRoot\System32\sc.exe" @Arguments
+    if ($LASTEXITCODE -ne 0) { throw "sc.exe $($Arguments -join ' ') failed with exit code $LASTEXITCODE" }
+}
+function Get-ServiceState {
+    param([string]$Name)
+    $output = & "$env:SystemRoot\System32\sc.exe" query $Name 2>&1
+    if ($LASTEXITCODE -ne 0) { return $null }
+    $match = [regex]::Match(($output -join [Environment]::NewLine), 'STATE\s*:\s*\d+\s+([A-Z_]+)')
+    if (-not $match.Success) { throw "Could not determine the state of service $Name." }
+    return $match.Groups[1].Value
+}
+function Stop-AndRemoveService {
+    param([string]$Name)
+    $state = Get-ServiceState $Name
+    if ($null -eq $state) { return }
+    if ($state -ne "STOPPED") {
+        & "$env:SystemRoot\System32\sc.exe" stop $Name | Out-Null
+        if ($LASTEXITCODE -ne 0 -and (Get-ServiceState $Name) -ne "STOPPED") {
+            throw "Could not stop service $Name."
+        }
+        $deadline = (Get-Date).AddSeconds(30)
+        while ((Get-ServiceState $Name) -ne "STOPPED") {
+            if ((Get-Date) -ge $deadline) { throw "Timed out waiting for service $Name to stop." }
+            Start-Sleep -Milliseconds 500
+        }
+    }
+    Invoke-Sc @("delete", $Name)
+    $deadline = (Get-Date).AddSeconds(30)
+    while ($null -ne (Get-ServiceState $Name)) {
+        if ((Get-Date) -ge $deadline) { throw "Timed out waiting for service $Name to be deleted." }
+        Start-Sleep -Milliseconds 500
+    }
+}
+function Get-SavedStartType {
+    $candidates = @(
+        $stateFile,
+        (Join-Path $env:LOCALAPPDATA "LizardByte\Sunshine\service_start_type.txt"),
+        (Join-Path $env:SystemRoot "System32\config\systemprofile\AppData\Local\LizardByte\Sunshine\service_start_type.txt")
+    ) | Select-Object -Unique
+    foreach ($candidate in $candidates) {
+        if (Test-Path -LiteralPath $candidate -PathType Leaf) {
+            $saved = (Get-Content -LiteralPath $candidate -Raw).Trim()
+            if ($saved -in @("2-delayed", "2", "3", "4")) {
+                return @{ Value = $saved; Source = $candidate }
+            }
+            throw "Invalid saved service start type in $candidate. The file was retained."
+        }
+    }
+    return @{ Value = "demand"; Source = $null }
+}
+
+try {
+    if (-not (Test-Path -LiteralPath $serviceBin -PathType Leaf)) {
+        throw "Required service executable is missing: $serviceBin"
+    }
+    if ([string]::IsNullOrWhiteSpace($env:ProgramData)) { throw "ProgramData is not defined." }
+    New-Item -ItemType Directory -Path $stateDir -Force | Out-Null
+
+    $saved = Get-SavedStartType
+    $startType = switch ($saved.Value) {
+        "2-delayed" { "delayed-auto" }
+        "2" { "auto" }
+        "3" { "demand" }
+        "4" { "disabled" }
+        default { "demand" }
+    }
+
+    Stop-AndRemoveService -Name $legacyName
+    $existing = Get-ServiceState $serviceName
+    $binPath = 'binPath= "' + $serviceBin + '"'
+    $startArg = "start= $startType"
+    if ($null -ne $existing) {
+        if ($existing -ne "STOPPED") {
+            & "$env:SystemRoot\System32\sc.exe" stop $serviceName | Out-Null
+            if ($LASTEXITCODE -ne 0 -and (Get-ServiceState $serviceName) -ne "STOPPED") {
+                throw "Could not stop existing service $serviceName."
+            }
+            $deadline = (Get-Date).AddSeconds(30)
+            while ((Get-ServiceState $serviceName) -ne "STOPPED") {
+                if ((Get-Date) -ge $deadline) { throw "Timed out waiting for $serviceName to stop." }
+                Start-Sleep -Milliseconds 500
+            }
+        }
+        Invoke-Sc @("config", $serviceName, $binPath, $startArg)
+    } else {
+        Invoke-Sc @("create", $serviceName, $binPath, $startArg, 'DisplayName= Sunshine Service')
+    }
+
+    Invoke-Sc @("description", $serviceName, "Sunshine is a self-hosted game stream host for Moonlight.")
+    & "$env:SystemRoot\System32\sc.exe" start $serviceName | Out-Null
+    if ($LASTEXITCODE -ne 0 -and (Get-ServiceState $serviceName) -ne "RUNNING") {
+        throw "Could not start $serviceName."
+    }
+    $deadline = (Get-Date).AddSeconds(30)
+    while ((Get-ServiceState $serviceName) -ne "RUNNING") {
+        if ((Get-Date) -ge $deadline) { throw "Timed out waiting for $serviceName to start." }
+        Start-Sleep -Milliseconds 500
+    }
+
+    if ($saved.Source) { Remove-Item -LiteralPath $saved.Source -Force }
+    Write-Output "$serviceName installed and running."
+    exit 0
+} catch {
+    Write-Error "Service installation failed: $($_.Exception.Message)"
+    exit 1
+}
