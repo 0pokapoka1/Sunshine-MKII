@@ -259,7 +259,7 @@ if (-not $isAdmin) {
 
     try {
         # Wait for the elevated process and propagate its actual exit code.
-        $elevatedProcess = Start-Process powershell.exe -Verb RunAs -ArgumentList $arguments -Wait -PassThru
+        $elevatedProcess = Start-Process (Join-Path $PSHOME "powershell.exe") -Verb RunAs -ArgumentList $arguments -Wait -PassThru
         exit $elevatedProcess.ExitCode
     } catch {
         Write-Error "Failed to elevate privileges: $($_.Exception.Message)"
