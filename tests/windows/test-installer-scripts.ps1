@@ -52,6 +52,8 @@ try {
     $setupScript = Get-Content -LiteralPath (Join-Path $repoRoot "src_assets\windows\misc\sunshine-setup.ps1") -Raw
     Assert-True ($setupScript.Contains('$script:SetupFailures.Add($failure)')) "Failed Zako cleanup is not propagated as an uninstall failure."
     Assert-True ($setupScript.Contains('aborting uninstall so the cleanup script and recovery payload remain available.')) "Failed Zako cleanup does not preserve the recovery path."
+    Assert-True ($setupScript.Contains('Sunshine service and application files will be retained so driver cleanup can be retried.')) "Failed Zako cleanup does not preserve the Sunshine service and application."
+    Assert-True ($setupScript.Contains('            exit 1')) "Failed Zako cleanup does not stop the uninstall immediately."
     # PATH updater: exact-token matching, idempotence, removal, and registry type preservation.
     $pathInstallRoot = Join-Path $tempRoot "Sunshine Install"
     New-Item -ItemType Directory -Path $pathInstallRoot -Force | Out-Null
