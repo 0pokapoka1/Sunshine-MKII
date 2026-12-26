@@ -112,7 +112,7 @@ try {
     }
 
     if ($saved.Source) { Remove-Item -LiteralPath $saved.Source -Force }
-    Write-Output "$serviceName installed and running."
+    if ($startType -eq "disabled") { Write-Output "$serviceName installed; its disabled startup state was preserved." } else { Write-Output "$serviceName installed and running." }
     exit 0
 } catch {
     Write-Error "Service installation failed: $($_.Exception.Message)"
