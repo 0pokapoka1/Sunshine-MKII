@@ -1,5 +1,5 @@
 param(
-    [string]$InstallRoot = (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))
+    [string]$InstallRoot = (Split-Path -Parent $PSScriptRoot)
 )
 $ErrorActionPreference = "Stop"
 $serviceName = "SunshineService"
