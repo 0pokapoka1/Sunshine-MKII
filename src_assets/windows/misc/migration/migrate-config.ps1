@@ -19,12 +19,14 @@ function Get-FileHashValue {
     return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash
 }
 
+$script:MigrationCleanup = [System.Collections.Generic.List[string]]::new()
+
 function Move-FileSafely {
     param([string]$Source, [string]$Destination)
     if (-not (Test-Path -LiteralPath $Source -PathType Leaf)) { return }
     if (Test-Path -LiteralPath $Destination) {
         if ((Get-FileHashValue $Source) -eq (Get-FileHashValue $Destination)) {
-            Remove-Item -LiteralPath $Source -Force
+            $script:MigrationCleanup.Add($Source)
         } else {
             Write-Warning "Preserving conflicting legacy file; destination was not overwritten: $Source"
         }
@@ -41,7 +43,7 @@ function Move-FileSafely {
         if ((Get-FileHashValue $Source) -ne (Get-FileHashValue $Destination)) {
             throw "Destination verification failed: $Destination"
         }
-        Remove-Item -LiteralPath $Source -Force
+        $script:MigrationCleanup.Add($Source)
     } finally {
         if (Test-Path -LiteralPath $temp) { Remove-Item -LiteralPath $temp -Force }
     }
@@ -50,66 +52,68 @@ function Move-FileSafely {
 function Merge-DirectorySafely {
     param([string]$Source, [string]$Destination)
     if (-not (Test-Path -LiteralPath $Source -PathType Container)) { return $true }
-    if (-not (Test-Path -LiteralPath $Destination)) {
-        New-Item -ItemType Directory -Path $Destination -Force | Out-Null
-    }
 
-    $complete = $true
-    $entries = Get-ChildItem -LiteralPath $Source -Force -Recurse
+    $entries = @(Get-ChildItem -LiteralPath $Source -Force -Recurse)
+    $files = @($entries | Where-Object { -not $_.PSIsContainer })
+
+    # Preflight the entire tree before copying anything. If a name collision
+    # or reparse point exists, retain the complete legacy tree and its paths.
     foreach ($entry in $entries) {
         if (($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
             Write-Warning "Preserving directory containing a reparse point: $($entry.FullName)"
-            $complete = $false
-            continue
+            return $false
         }
-        $relative = $entry.FullName.Substring($Source.TrimEnd('\').Length).TrimStart('\')
+    }
+    foreach ($file in $files) {
+        $relative = $file.FullName.Substring($Source.TrimEnd('\').Length).TrimStart('\')
         $target = Join-Path $Destination $relative
-        if ($entry.PSIsContainer) {
-            if (-not (Test-Path -LiteralPath $target)) {
-                New-Item -ItemType Directory -Path $target -Force | Out-Null
+        if (Test-Path -LiteralPath $target -PathType Leaf) {
+            if ((Get-FileHashValue $file.FullName) -ne (Get-FileHashValue $target)) {
+                Write-Warning "Preserving complete legacy directory because a destination file conflicts: $($file.FullName)"
+                return $false
             }
-            continue
-        }
-
-        if (Test-Path -LiteralPath $target) {
-            if ((Get-FileHashValue $entry.FullName) -eq (Get-FileHashValue $target)) {
-                Remove-Item -LiteralPath $entry.FullName -Force
-            } else {
-                Write-Warning "Preserving conflicting legacy file: $($entry.FullName)"
-                $complete = $false
-            }
-            continue
-        }
-
-        $targetDir = Split-Path -Parent $target
-        if (-not (Test-Path -LiteralPath $targetDir)) {
-            New-Item -ItemType Directory -Path $targetDir -Force | Out-Null
-        }
-        $temp = "$target.migrating-$([guid]::NewGuid().ToString('N'))"
-        try {
-            Copy-Item -LiteralPath $entry.FullName -Destination $temp
-            if ((Get-FileHashValue $entry.FullName) -ne (Get-FileHashValue $temp)) {
-                throw "Copied file verification failed: $($entry.FullName)"
-            }
-            Move-Item -LiteralPath $temp -Destination $target
-            if ((Get-FileHashValue $entry.FullName) -ne (Get-FileHashValue $target)) {
-                throw "Destination verification failed: $target"
-            }
-            Remove-Item -LiteralPath $entry.FullName -Force
-        } finally {
-            if (Test-Path -LiteralPath $temp) { Remove-Item -LiteralPath $temp -Force }
+        } elseif (Test-Path -LiteralPath $target) {
+            Write-Warning "Preserving complete legacy directory because a destination path is not a file: $target"
+            return $false
         }
     }
 
-    if ($complete) {
-        $remaining = Get-ChildItem -LiteralPath $Source -Force -Recurse
-        if ($remaining.Count -eq 0) {
-            Remove-Item -LiteralPath $Source -Force -Recurse
-        } else {
-            $complete = $false
+    # Copy and verify every file while retaining every source file. Source
+    # cleanup is deferred until all migration, path rewriting, and ACL work
+    # has succeeded.
+    foreach ($entry in $entries | Where-Object { $_.PSIsContainer }) {
+        $relative = $entry.FullName.Substring($Source.TrimEnd('\').Length).TrimStart('\')
+        $targetDirectory = Join-Path $Destination $relative
+        if (-not (Test-Path -LiteralPath $targetDirectory)) {
+            New-Item -ItemType Directory -Path $targetDirectory -Force | Out-Null
         }
     }
-    return $complete
+    foreach ($file in $files) {
+        $relative = $file.FullName.Substring($Source.TrimEnd('\').Length).TrimStart('\')
+        $target = Join-Path $Destination $relative
+        if (-not (Test-Path -LiteralPath $target -PathType Leaf)) {
+            $targetDirectory = Split-Path -Parent $target
+            if (-not (Test-Path -LiteralPath $targetDirectory)) {
+                New-Item -ItemType Directory -Path $targetDirectory -Force | Out-Null
+            }
+            $temp = "$target.migrating-$([guid]::NewGuid().ToString('N'))"
+            try {
+                Copy-Item -LiteralPath $file.FullName -Destination $temp
+                if ((Get-FileHashValue $file.FullName) -ne (Get-FileHashValue $temp)) {
+                    throw "Copied file verification failed: $($file.FullName)"
+                }
+                Move-Item -LiteralPath $temp -Destination $target
+            } finally {
+                if (Test-Path -LiteralPath $temp) { Remove-Item -LiteralPath $temp -Force }
+            }
+        }
+        if ((Get-FileHashValue $file.FullName) -ne (Get-FileHashValue $target)) {
+            throw "Destination verification failed: $target"
+        }
+    }
+
+    $script:MigrationCleanup.Add($Source)
+    return $true
 }
 
 try {
@@ -157,6 +161,16 @@ try {
     $legacyCredentials = Join-Path $InstallRoot "credentials"
     if (Test-Path -LiteralPath $legacyCredentials -PathType Container) {
         Set-CredentialsAcl -Path $legacyCredentials
+    }
+
+    # Delete only sources whose destination copies were fully verified. If
+    # cleanup is blocked, leave the duplicate source in place for recovery.
+    foreach ($sourcePath in ($script:MigrationCleanup | Select-Object -Unique)) {
+        try {
+            Remove-Item -LiteralPath $sourcePath -Force -Recurse -ErrorAction Stop
+        } catch {
+            Write-Warning "Verified destination is in place, but legacy source cleanup was deferred: $sourcePath ($($_.Exception.Message))"
+        }
     }
 
     Write-Output "Configuration migration completed."
