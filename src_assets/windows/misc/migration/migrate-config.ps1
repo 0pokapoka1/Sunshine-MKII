@@ -124,21 +124,18 @@ try {
         Move-FileSafely -Source (Join-Path $InstallRoot $name) -Destination (Join-Path $ConfigDir $name)
     }
 
-    foreach ($name in @("credentials", "covers")) {
-        $source = Join-Path $InstallRoot $name
-        $destination = Join-Path $ConfigDir $name
-        $null = Merge-DirectorySafely -Source $source -Destination $destination
-    }
+    $credentialsComplete = Merge-DirectorySafely -Source (Join-Path $InstallRoot "credentials") -Destination (Join-Path $ConfigDir "credentials")
+    $coversComplete = Merge-DirectorySafely -Source (Join-Path $InstallRoot "covers") -Destination (Join-Path $ConfigDir "covers")
 
     $appsFile = Join-Path $ConfigDir "apps.json"
     if (Test-Path -LiteralPath $appsFile -PathType Leaf) {
         $original = [System.IO.File]::ReadAllText($appsFile)
         $updated = $original.Replace('./covers/', './config/covers/').Replace('.\/covers\/', './config/covers/')
-        if ($updated -ne $original) {
+        if ($coversComplete -and (Test-Path -LiteralPath (Join-Path $ConfigDir "covers") -PathType Container) -and $updated -ne $original) {
             $temp = "$appsFile.migrating-$([guid]::NewGuid().ToString('N'))"
             try {
                 [System.IO.File]::WriteAllText($temp, $updated, (New-Object System.Text.UTF8Encoding($false)))
-                Move-Item -LiteralPath $temp -Destination $appsFile -Force
+                [System.IO.File]::Replace($temp, $appsFile, $null)
             } finally {
                 if (Test-Path -LiteralPath $temp) { Remove-Item -LiteralPath $temp -Force }
             }
