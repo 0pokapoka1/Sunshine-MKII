@@ -44,6 +44,17 @@ try {
     Assert-True ($afterRemove -ceq $initialPath) "PATH removal did not restore the original value exactly."
     Assert-True ($registryKey.GetValueKind("Path") -eq [Microsoft.Win32.RegistryValueKind]::ExpandString) "PATH registry type changed after removal."
 
+    # Verify the default root calculation matches CMake's flattened scripts install layout.
+    $defaultLayoutRoot = Join-Path $tempRoot "Default Layout Install"
+    $defaultScripts = Join-Path $defaultLayoutRoot "scripts"
+    New-Item -ItemType Directory -Path $defaultScripts -Force | Out-Null
+    Copy-Item -LiteralPath $pathScript -Destination (Join-Path $defaultScripts "update-path.ps1")
+    Invoke-PowerShellScript (Join-Path $defaultScripts "update-path.ps1") @("-Action", "add", "-RegistryPath", $registryPath)
+    $defaultPath = $registryKey.GetValue("Path", $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+    Assert-True ($defaultPath.Contains($defaultLayoutRoot)) "Default PATH install-root resolution is incorrect."
+    Invoke-PowerShellScript (Join-Path $defaultScripts "update-path.ps1") @("-Action", "remove", "-RegistryPath", $registryPath)
+    Assert-True (($registryKey.GetValue("Path", $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)) -ceq $initialPath) "Default PATH removal did not restore the original value."
+
     # Migration: move and verify files, preserve conflicts and unrelated root files, and be repeatable.
     $migrationRoot = Join-Path $tempRoot "Migration Install"
     $configRoot = Join-Path $migrationRoot "config"
@@ -75,6 +86,14 @@ try {
     Assert-True (Test-Path (Join-Path $migrationRoot "keep.txt")) "Unrelated TXT file was deleted."
     Assert-True (Test-Path (Join-Path $migrationRoot "keep.log")) "Unrelated LOG file was deleted."
     Invoke-PowerShellScript $migrationScript @("-InstallRoot", $migrationRoot)
+
+    $defaultMigrationRoot = Join-Path $tempRoot "Default Migration Install"
+    $defaultMigrationScripts = Join-Path $defaultMigrationRoot "scripts"
+    New-Item -ItemType Directory -Path $defaultMigrationScripts -Force | Out-Null
+    Copy-Item -LiteralPath $migrationScript -Destination (Join-Path $defaultMigrationScripts "migrate-config.ps1")
+    [IO.File]::WriteAllText((Join-Path $defaultMigrationRoot "sunshine.conf"), "default-root-config")
+    Invoke-PowerShellScript (Join-Path $defaultMigrationScripts "migrate-config.ps1") @()
+    Assert-True ((Get-Content (Join-Path $defaultMigrationRoot "config\sunshine.conf") -Raw) -eq "default-root-config") "Default migration install-root resolution is incorrect."
 
     # A conflicting cover must remain at the legacy path and prevent unsafe path rewriting.
     $conflictRoot = Join-Path $tempRoot "Conflict Install"
