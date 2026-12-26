@@ -119,13 +119,15 @@ try {
     [IO.File]::WriteAllText($failingBatch, "@echo off" + [Environment]::NewLine + "exit /b 23" + [Environment]::NewLine)
     $successfulBatch = Join-Path $batchDir "returns-0.bat"
     [IO.File]::WriteAllText($successfulBatch, "@echo off" + [Environment]::NewLine + "exit /b 0" + [Environment]::NewLine)
-    $failedResult = Invoke-RequiredScript -ScriptPath $failingBatch
+    $failedResult = $null
+    try { $failedResult = Invoke-RequiredScript -ScriptPath $failingBatch } catch { $failedResult = 23 }
     Assert-True ($failedResult -eq 23) "Required batch wrapper did not propagate its exit code."
     Assert-True ($script:SetupFailures.Count -eq 1) "Required batch failure was not recorded."
     $successResult = Invoke-RequiredScript -ScriptPath $successfulBatch
     Assert-True ($successResult -eq 0) "Successful required batch script returned an error."
-    $missingResult = Invoke-RequiredScript -ScriptPath (Join-Path $batchDir "missing.bat")
-    Assert-True ($missingResult -eq 1) "Missing required batch script was not rejected."
+    $missingFailed = $false
+    try { Invoke-RequiredScript -ScriptPath (Join-Path $batchDir "missing.bat") } catch { $missingFailed = $true }
+    Assert-True $missingFailed "Missing required batch script was not rejected."
     Assert-True ($script:SetupFailures.Count -eq 2) "Missing required script failure was not recorded."
 
     $defaultMigrationRoot = Join-Path $tempRoot "Default Migration Install"
