@@ -461,6 +461,15 @@ if ($Action -eq "install") {
     }
     Write-Information ""
 
+    # Remove legacy copies only after every required installation step succeeded.
+    if ($script:SetupFailures.Count -eq 0) {
+        Invoke-RequiredScript `
+            -ScriptPath $migrateConfigScript `
+            -Arguments "finalize" `
+            -Description "Finalizing verified configuration migration" `
+            -Emoji "🧹"
+    }
+
     Write-Progress -Activity "Installing Sunshine" -Completed
     if ($script:SetupFailures.Count -eq 0) {
         Write-FramedText -Message "✓ Sunshine installation completed successfully!" -Level "Success"
