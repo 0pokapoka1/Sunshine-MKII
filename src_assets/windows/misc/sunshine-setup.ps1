@@ -369,6 +369,10 @@ if ($Action -eq "install") {
     }
     Write-Information ""
 
+    if ($script:SetupFailures.Count -gt 0) {
+        throw "Installation directory permission setup failed; remaining installation steps were stopped."
+    }
+
     # 1. Update PATH (add)
     $currentStep++
     Write-Progress `
