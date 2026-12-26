@@ -361,6 +361,14 @@ jobs:
           files-folder-recurse: false
           signing-account-name: ${{ inputs.azure_signing_account }}
 
+      - name: Debug NSIS
+        if: always() && matrix.name == 'Windows-AMD64'
+        shell: msys2 {0}
+        run: |
+          cat ./build/cpack_artifacts/_CPack_Packages/win64/NSIS/NSISOutput.log || true
+          sed -n '65,120p' ./build/CPackConfig.cmake || true
+          sed -n '1,180p' ./build/cpack_artifacts/_CPack_Packages/win64/NSIS/project.nsi || true
+
       - name: Debug wix
         if: always()
         shell: msys2 {0}
