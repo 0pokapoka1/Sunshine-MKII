@@ -34,6 +34,16 @@ try {
         }
     }
 
+    # CPack serializes NSIS commands into CPackConfig.cmake. Keep Windows paths
+    # slash-normalized so CMake does not parse a backslash-S sequence as an invalid escape.
+    $nsisPackaging = Get-Content -LiteralPath (Join-Path $repoRoot "cmake\packaging\windows_nsis.cmake") -Raw
+    Assert-True ($nsisPackaging.Contains('$WINDIR/Sysnative/WindowsPowerShell/v1.0/powershell.exe')) "NSIS PowerShell executable path is not CPack-safe."
+    Assert-True ($nsisPackaging.Contains('$INSTDIR/scripts/sunshine-setup.ps1')) "NSIS setup script path is not CPack-safe."
+    Assert-True ($nsisPackaging -notmatch '\\Sysnative') "NSIS packaging contains a backslash-based Sysnative path."
+    foreach ($vmouseScript in @("install-vmouse.bat", "uninstall-vmouse.bat")) {
+        $vmouseContent = Get-Content -LiteralPath (Join-Path $repoRoot ("src_assets\windows\misc\vmouse\" + $vmouseScript)) -Raw
+        Assert-True ($vmouseContent -notmatch "ApolloService|Apollo") "Zako driver script still contains an Apollo-specific dependency: $vmouseScript"
+    }
     # PATH updater: exact-token matching, idempotence, removal, and registry type preservation.
     $pathInstallRoot = Join-Path $tempRoot "Sunshine Install"
     New-Item -ItemType Directory -Path $pathInstallRoot -Force | Out-Null

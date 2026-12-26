@@ -10,14 +10,6 @@ rem ============================================================================
 rem  Zako Virtual Mouse Driver - Uninstallation Script
 rem ============================================================================
 
-rem Do not remove a system-wide Zako driver while Apollo is still installed;
-rem it may share the same device node and DriverStore package.
-sc query ApolloService >nul 2>&1
-if not errorlevel 1 (
-    echo Another Apollo host service is installed; retaining the shared Zako driver.
-    exit /b 0
-)
-
 rem Get sunshine root directory
 for %%I in ("%~dp0..\..") do set "ROOT_DIR=%%~fI"
 
