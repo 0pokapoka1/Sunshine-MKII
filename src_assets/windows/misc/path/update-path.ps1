@@ -8,6 +8,11 @@ param(
 
 $ErrorActionPreference = "Stop"
 try {
+    if ([string]::IsNullOrWhiteSpace($InstallRoot)) {
+        $scriptFile = $MyInvocation.MyCommand.Path
+        if ([string]::IsNullOrWhiteSpace($scriptFile)) { throw "Cannot determine the installer script path for the default install root." }
+        $InstallRoot = Split-Path -Parent (Split-Path -Parent $scriptFile)
+    }
     $InstallRoot = [System.IO.Path]::GetFullPath($InstallRoot).TrimEnd('\')
     if ($RegistryPath -match '^HKLM:\\(.+)$') {
         $hive = [Microsoft.Win32.RegistryHive]::LocalMachine
