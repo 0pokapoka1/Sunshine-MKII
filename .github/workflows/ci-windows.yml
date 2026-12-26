@@ -231,8 +231,7 @@ jobs:
         shell: pwsh
         run: |
           $scriptPaths = @(
-            "src_assets/windows/misc/sunshine-setup.ps1",
-            "src_assets/windows/misc/sunshine-setup-process.ps1"
+            Get-ChildItem "src_assets/windows/misc" -Filter "*.ps1" -Recurse | Select-Object -ExpandProperty FullName
           )
           foreach ($scriptPath in $scriptPaths) {
             $tokens = $null
@@ -248,6 +247,10 @@ jobs:
             }
           }
           [xml]$wix = Get-Content -Raw "cmake/packaging/wix_resources/sunshine-installer.wxs"
+          & "tests/windows/test-installer-scripts.ps1"
+          if ($LASTEXITCODE -ne 0) {
+            throw "Windows installer script regression tests failed."
+          }
 
       - name: Check Windows linkage
         shell: msys2 {0}
