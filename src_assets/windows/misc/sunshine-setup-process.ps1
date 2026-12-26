@@ -237,6 +237,7 @@ function Invoke-RequiredScript {
     $result = Invoke-ScriptIfExist -ScriptPath $ScriptPath -Arguments $Arguments -Description $Description -Emoji $Emoji
     if ($result -ne 0) {
         $script:SetupFailures.Add("Setup script failed (exit code $result): $ScriptPath")
+        throw "Required setup script failed with exit code $result: $ScriptPath"
     }
     return $result
 }
