@@ -368,6 +368,9 @@ jobs:
           cat ./build/cpack_artifacts/_CPack_Packages/win64/NSIS/NSISOutput.log || true
           sed -n '65,120p' ./build/CPackConfig.cmake || true
           sed -n '1,180p' ./build/cpack_artifacts/_CPack_Packages/win64/NSIS/project.nsi || true
+          echo "::group::Generated NSIS around failing line"
+          nl -ba ./build/cpack_artifacts/_CPack_Packages/win64/NSIS/project.nsi | sed -n '1065,1082p' || true
+          echo "::endgroup::"
 
       - name: Debug wix
         if: always()
