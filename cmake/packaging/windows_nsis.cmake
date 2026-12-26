@@ -73,7 +73,7 @@ set(CPACK_NSIS_EXTRA_UNINSTALL_COMMANDS
         MessageBox MB_YESNO|MB_ICONQUESTION \
           'Do you want to remove $INSTDIR (this includes the configuration, cover images, and settings)?' \
           /SD IDNO IDNO no_delete
-          RMDir /r \\\"$INSTDIR\\\"; skipped if no
+          RMDir /r \"$INSTDIR\"; skipped if no
         no_delete:
         ")
 
