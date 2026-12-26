@@ -2,7 +2,7 @@ param(
     [Parameter(Mandatory=$true)]
     [ValidateSet("add", "remove")]
     [string]$Action,
-    [string]$InstallRoot = (Split-Path -Parent $PSScriptRoot),
+    [string]$InstallRoot = (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)),
     [string]$RegistryPath = "HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment"
 )
 
@@ -24,7 +24,7 @@ try {
     }
 
     $managed = @($InstallRoot, (Join-Path $InstallRoot "tools"))
-    $parts = @($value -split ';' | ForEach-Object { $_.Trim() })
+    $parts = @($value -split ';')
     $normalize = {
         param([string]$entry)
         $candidate = [Environment]::ExpandEnvironmentVariables($entry.Trim().Trim('"'))
@@ -46,11 +46,11 @@ try {
         $parts = @($parts | Where-Object {
             if (-not $_) { return $false }
             $normalized = & $normalize $_
-            return $managedNormalized -notcontains $normalized
+            return ($managedNormalized -notcontains $normalized)
         })
     }
 
-    $newValue = ($parts | Where-Object { $_ -ne "" }) -join ';'
+    $newValue = $parts -join ';'
     if ($newValue -ne $value) {
         Set-ItemProperty -LiteralPath $RegistryPath -Name Path -Value $newValue -ErrorAction Stop
         $verify = (Get-Item -LiteralPath $RegistryPath).GetValue("Path", $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
