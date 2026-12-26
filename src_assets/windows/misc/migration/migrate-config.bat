@@ -10,5 +10,9 @@ if not exist "%POWERSHELL%" (
     echo ERROR: Windows PowerShell was not found: "%POWERSHELL%"
     exit /b 1
 )
-"%POWERSHELL%" -NoProfile -ExecutionPolicy Bypass -File "%SCRIPT%"
+if /i "%~1"=="finalize" (
+    "%POWERSHELL%" -NoProfile -ExecutionPolicy Bypass -File "%SCRIPT%" -Finalize
+) else (
+    "%POWERSHELL%" -NoProfile -ExecutionPolicy Bypass -File "%SCRIPT%"
+)
 exit /b %ERRORLEVEL%
