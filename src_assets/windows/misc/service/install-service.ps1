@@ -9,7 +9,7 @@ $stateDir = Join-Path $env:ProgramData "LizardByte\Sunshine"
 $stateFile = Join-Path $stateDir "service_start_type.txt"
 $previousConfiguration = $null
 $previousWasRunning = $false
-$attemptedCreate = $false
+$createdService = $false
 
 function Invoke-Sc {
     param([string[]]$Arguments)
@@ -110,8 +110,8 @@ try {
         }
         Invoke-Sc @("config", $serviceName, "binPath=", ('"' + $serviceBin + '"'), "start=", $startType)
     } else {
-        $attemptedCreate = $true
         Invoke-Sc @("create", $serviceName, "binPath=", ('"' + $serviceBin + '"'), "start=", $startType, "DisplayName=", "Sunshine Service")
+        $createdService = $true
     }
 
     Invoke-Sc @("description", $serviceName, "Sunshine is a self-hosted game stream host for Moonlight.")
@@ -148,7 +148,7 @@ try {
 } catch {
     $failureMessage = $_.Exception.Message
 
-    if ($attemptedCreate) {
+    if ($createdService) {
         try {
             Stop-AndRemoveService -Name $serviceName
         } catch {
