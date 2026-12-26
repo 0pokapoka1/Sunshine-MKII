@@ -231,13 +231,13 @@ function Invoke-RequiredScript {
     if (-not (Test-Path -LiteralPath $ScriptPath -PathType Leaf)) {
         Write-LogMessage -Message "Required setup script is missing: $ScriptPath" -Level "Error"
         $script:SetupFailures.Add("Missing required script: $ScriptPath")
-        return 1
+        throw "Required setup script is missing: $ScriptPath"
     }
 
     $result = Invoke-ScriptIfExist -ScriptPath $ScriptPath -Arguments $Arguments -Description $Description -Emoji $Emoji
     if ($result -ne 0) {
         $script:SetupFailures.Add("Setup script failed (exit code $result): $ScriptPath")
-        throw "Required setup script failed with exit code $result: $ScriptPath"
+        throw "Required setup script failed with exit code ${result}: $ScriptPath"
     }
     return $result
 }
