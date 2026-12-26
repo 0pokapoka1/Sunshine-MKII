@@ -145,8 +145,9 @@ try {
     try {
         $env:ProgramData = $serviceProgramData
         $env:LOCALAPPDATA = $serviceLocalData
-        $serviceInstaller = Join-Path $repoRoot "src_assets\windows\misc\service\install-service.ps1"
-        Invoke-PowerShellScript $serviceInstaller @("-Finalize")
+        $serviceInstallerWrapper = Join-Path $repoRoot "src_assets\windows\misc\service\install-service.bat"
+        $serviceFinalizeResult = Invoke-RequiredScript -ScriptPath $serviceInstallerWrapper -Arguments "finalize"
+        Assert-True ($serviceFinalizeResult -eq 0) "Service-state finalization wrapper returned an error."
         Assert-True (-not (Test-Path $programState)) "ProgramData service state was not finalized."
         Assert-True (-not (Test-Path $localState)) "Legacy LocalAppData service state was not finalized."
     } finally {
