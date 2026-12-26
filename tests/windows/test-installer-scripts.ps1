@@ -130,6 +130,30 @@ try {
     Assert-True $missingFailed "Missing required batch script was not rejected."
     Assert-True ($script:SetupFailures.Count -eq 2) "Missing required script failure was not recorded."
 
+    # Saved service startup state is retained until setup finalization, then matching copies are cleaned.
+    $serviceProgramData = Join-Path $tempRoot "Service ProgramData"
+    $serviceLocalData = Join-Path $tempRoot "Service LocalData"
+    $serviceStateName = "LizardByte\Sunshine\service_start_type.txt"
+    $programState = Join-Path $serviceProgramData $serviceStateName
+    $localState = Join-Path $serviceLocalData $serviceStateName
+    New-Item -ItemType Directory -Path (Split-Path -Parent $programState) -Force | Out-Null
+    New-Item -ItemType Directory -Path (Split-Path -Parent $localState) -Force | Out-Null
+    [IO.File]::WriteAllText($programState, "3")
+    [IO.File]::WriteAllText($localState, "3")
+    $previousProgramData = $env:ProgramData
+    $previousLocalAppData = $env:LOCALAPPDATA
+    try {
+        $env:ProgramData = $serviceProgramData
+        $env:LOCALAPPDATA = $serviceLocalData
+        $serviceInstaller = Join-Path $repoRoot "src_assets\windows\misc\service\install-service.ps1"
+        Invoke-PowerShellScript $serviceInstaller @("-Finalize")
+        Assert-True (-not (Test-Path $programState)) "ProgramData service state was not finalized."
+        Assert-True (-not (Test-Path $localState)) "Legacy LocalAppData service state was not finalized."
+    } finally {
+        $env:ProgramData = $previousProgramData
+        $env:LOCALAPPDATA = $previousLocalAppData
+    }
+
     $defaultMigrationRoot = Join-Path $tempRoot "Default Migration Install"
     $defaultMigrationScripts = Join-Path $defaultMigrationRoot "scripts"
     New-Item -ItemType Directory -Path $defaultMigrationScripts -Force | Out-Null
