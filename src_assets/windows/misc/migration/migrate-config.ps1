@@ -11,7 +11,7 @@ function Invoke-Icacls {
     param([string[]]$Arguments)
     & "$env:SystemRoot\System32\icacls.exe" @Arguments
     if ($LASTEXITCODE -ne 0) {
-        throw "icacls failed with exit code $LASTEXITCODE: $($Arguments -join ' ')"
+        throw "icacls failed with exit code ${LASTEXITCODE}: $($Arguments -join ' ')"
     }
 }
 
