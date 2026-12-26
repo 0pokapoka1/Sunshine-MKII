@@ -93,9 +93,9 @@ try {
                 Start-Sleep -Milliseconds 500
             }
         }
-        Invoke-Sc @("config", $serviceName, $binPath, $startArg)
+        Invoke-Sc @("config", $serviceName, "binPath=", ('"' + $serviceBin + '"'), "start=", $startType)
     } else {
-        Invoke-Sc @("create", $serviceName, $binPath, $startArg, 'DisplayName= Sunshine Service')
+        Invoke-Sc @("create", $serviceName, "binPath=", ('"' + $serviceBin + '"'), "start=", $startType, "DisplayName=", "Sunshine Service")
     }
 
     Invoke-Sc @("description", $serviceName, "Sunshine is a self-hosted game stream host for Moonlight.")
