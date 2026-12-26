@@ -351,7 +351,8 @@ if ($Action -eq "install") {
             if ($icaclsProcess.ExitCode -eq 0) {
                 Write-LogMessage -Message "  ✓ Done" -Level "Success"
             } else {
-                Write-LogMessage -Message "  ⚠ Exit code $($icaclsProcess.ExitCode)" -Level "Warning"
+                $script:SetupFailures.Add("Failed to reset installation directory permissions (exit code $($icaclsProcess.ExitCode))")
+                Write-LogMessage -Message "  ✗ Failed to reset installation directory permissions (exit code $($icaclsProcess.ExitCode))" -Level "Error"
             }
         } finally {
             # Clean up temp files
@@ -363,7 +364,8 @@ if ($Action -eq "install") {
             }
         }
     } catch {
-        Write-LogMessage -Message "  ⚠ Failed to reset permissions: $($_.Exception.Message)" -Level "Warning"
+        $script:SetupFailures.Add("Failed to reset installation directory permissions: $($_.Exception.Message)")
+        Write-LogMessage -Message "  ✗ Failed to reset permissions: $($_.Exception.Message)" -Level "Error"
     }
     Write-Information ""
 
@@ -374,7 +376,7 @@ if ($Action -eq "install") {
         -Status "Updating system PATH" `
         -PercentComplete (($currentStep / $totalSteps) * 100)
     $updatePathScript = Join-Path $RootDir "scripts\update-path.bat"
-    Invoke-ScriptIfExist `
+    Invoke-RequiredScript `
         -ScriptPath $updatePathScript `
         -Arguments "add" `
         -Description "Adding Sunshine directories to PATH" `
@@ -550,7 +552,7 @@ if ($Action -eq "install") {
         -Status "Cleaning up system PATH" `
         -PercentComplete (($currentStep / $totalSteps) * 100)
     $updatePathScript = Join-Path $RootDir "scripts\update-path.bat"
-    Invoke-ScriptIfExist `
+    Invoke-RequiredScript `
         -ScriptPath $updatePathScript `
         -Arguments "remove" `
         -Description "Removing from PATH" `
