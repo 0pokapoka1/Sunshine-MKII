@@ -34,8 +34,7 @@ function Move-FileSafely {
             Write-Warning "Preserving legacy file because destination is a reparse point: $Destination"
             return
         }
-        if ((Get-FileHashValue $Source) -eq (Get-FileHashValue $Destination)) {
-        } else {
+        if ((Get-FileHashValue $Source) -ne (Get-FileHashValue $Destination)) {
             Write-Warning "Preserving conflicting legacy file; destination was not overwritten: $Source"
         }
         return
