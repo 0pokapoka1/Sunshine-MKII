@@ -19,7 +19,7 @@ SET(CPACK_NSIS_EXTRA_INSTALL_COMMANDS
         install_interactive:
         nsExec::ExecToLog \
           '$WINDIR/Sysnative/WindowsPowerShell/v1.0/powershell.exe -NoProfile -ExecutionPolicy Bypass \
-          -File \\\"$INSTDIR/scripts/sunshine-setup.ps1\\\" -Action install'
+          -File \"$INSTDIR/scripts/sunshine-setup.ps1\" -Action install'
         Pop $R4
         StrCmp $R4 "0" install_done
         MessageBox MB_ICONSTOP "Sunshine setup failed (exit code: $R4). Installation will be stopped."
@@ -27,7 +27,7 @@ SET(CPACK_NSIS_EXTRA_INSTALL_COMMANDS
         install_silent:
         nsExec::ExecToLog \
           '$WINDIR/Sysnative/WindowsPowerShell/v1.0/powershell.exe -NoProfile -ExecutionPolicy Bypass \
-          -File \\\"$INSTDIR/scripts/sunshine-setup.ps1\\\" -Action install -Silent'
+          -File \"$INSTDIR/scripts/sunshine-setup.ps1\" -Action install -Silent'
         Pop $R4
         StrCmp $R4 "0" install_done
         MessageBox MB_ICONSTOP "Sunshine setup failed (exit code: $R4). Installation will be stopped."
@@ -53,7 +53,7 @@ set(CPACK_NSIS_EXTRA_UNINSTALL_COMMANDS
         vmouse_uninstall_upgrade:
         nsExec::ExecToLog \
           '$WINDIR/Sysnative/WindowsPowerShell/v1.0/powershell.exe -NoProfile -ExecutionPolicy Bypass \
-          -File \\\"$INSTDIR/scripts/sunshine-setup.ps1\\\" -Action uninstall -PreserveVmouseDriver'
+          -File \"$INSTDIR/scripts/sunshine-setup.ps1\" -Action uninstall -PreserveVmouseDriver'
         Pop $R4
         StrCmp $R4 "0" vmouse_uninstall_upgrade_ok
         MessageBox MB_ICONSTOP "Sunshine cleanup failed (exit code: $R4). Upgrade will be stopped."
@@ -63,7 +63,7 @@ set(CPACK_NSIS_EXTRA_UNINSTALL_COMMANDS
         vmouse_uninstall_full:
         nsExec::ExecToLog \
           '$WINDIR/Sysnative/WindowsPowerShell/v1.0/powershell.exe -NoProfile -ExecutionPolicy Bypass \
-          -File \\\"$INSTDIR/scripts/sunshine-setup.ps1\\\" -Action uninstall'
+          -File \"$INSTDIR/scripts/sunshine-setup.ps1\" -Action uninstall'
         Pop $R4
         StrCmp $R4 "0" vmouse_uninstall_full_ok
         MessageBox MB_ICONSTOP "Sunshine cleanup failed (exit code: $R4). Uninstallation will be stopped."
