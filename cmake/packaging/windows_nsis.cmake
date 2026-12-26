@@ -18,7 +18,7 @@ SET(CPACK_NSIS_EXTRA_INSTALL_COMMANDS
         IfSilent install_silent install_interactive
         install_interactive:
         nsExec::ExecToLog \
-          'powershell -ExecutionPolicy Bypass \
+          'powershell -NoProfile -ExecutionPolicy Bypass \
           -File \\\"$INSTDIR\\\\scripts\\\\sunshine-setup.ps1\\\" -Action install'
         Pop $R4
         StrCmp $R4 "0" install_done
@@ -26,7 +26,7 @@ SET(CPACK_NSIS_EXTRA_INSTALL_COMMANDS
         Abort
         install_silent:
         nsExec::ExecToLog \
-          'powershell -ExecutionPolicy Bypass \
+          'powershell -NoProfile -ExecutionPolicy Bypass \
           -File \\\"$INSTDIR\\\\scripts\\\\sunshine-setup.ps1\\\" -Action install -Silent'
         Pop $R4
         StrCmp $R4 "0" install_done
@@ -52,7 +52,7 @@ set(CPACK_NSIS_EXTRA_UNINSTALL_COMMANDS
           IntCmp $R2 $R1 vmouse_uninstall_full vmouse_uninstall_scan vmouse_uninstall_full
         vmouse_uninstall_upgrade:
         nsExec::ExecToLog \
-          'powershell -ExecutionPolicy Bypass \
+          'powershell -NoProfile -ExecutionPolicy Bypass \
           -File \\\"$INSTDIR\\\\scripts\\\\sunshine-setup.ps1\\\" -Action uninstall -PreserveVmouseDriver'
         Pop $R4
         StrCmp $R4 "0" vmouse_uninstall_upgrade_ok
@@ -62,7 +62,7 @@ set(CPACK_NSIS_EXTRA_UNINSTALL_COMMANDS
         Goto vmouse_uninstall_done
         vmouse_uninstall_full:
         nsExec::ExecToLog \
-          'powershell -ExecutionPolicy Bypass \
+          'powershell -NoProfile -ExecutionPolicy Bypass \
           -File \\\"$INSTDIR\\\\scripts\\\\sunshine-setup.ps1\\\" -Action uninstall'
         Pop $R4
         StrCmp $R4 "0" vmouse_uninstall_full_ok
