@@ -86,6 +86,13 @@ try {
     Assert-True ($credentialSids -notcontains "S-1-5-32-545") "Users still have an explicit credentials ACL."
     Assert-True (Test-Path (Join-Path $migrationRoot "keep.txt")) "Unrelated TXT file was deleted."
     Assert-True (Test-Path (Join-Path $migrationRoot "keep.log")) "Unrelated LOG file was deleted."
+    Assert-True (Test-Path (Join-Path $migrationRoot "apps.json")) "Legacy apps.json was deleted before install finalization."
+    Assert-True (Test-Path (Join-Path $migrationRoot "covers")) "Legacy covers were deleted before install finalization."
+    Invoke-PowerShellScript $migrationScript @("-InstallRoot", $migrationRoot, "-Finalize")
+    Assert-True (-not (Test-Path (Join-Path $migrationRoot "apps.json"))) "Verified legacy apps.json was not cleaned after finalization."
+    Assert-True (-not (Test-Path (Join-Path $migrationRoot "covers"))) "Verified legacy covers were not cleaned after finalization."
+    Assert-True (Test-Path (Join-Path $migrationRoot "sunshine.conf")) "Conflicting legacy config was deleted during finalization."
+    Assert-True (Test-Path (Join-Path $migrationRoot "keep.txt")) "Finalization deleted unrelated TXT data."
     Invoke-PowerShellScript $migrationScript @("-InstallRoot", $migrationRoot)
 
     # Required batch scripts must propagate child exit codes, including paths with spaces.
@@ -128,6 +135,8 @@ try {
     Invoke-PowerShellScript $migrationScript @("-InstallRoot", $conflictRoot)
     Assert-True (Test-Path (Join-Path $conflictRoot "covers\conflict.png")) "Conflicting legacy cover was deleted."
     Assert-True ((Get-Content (Join-Path $conflictConfig "apps.json") -Raw).Contains("./covers/conflict.png")) "Cover path changed despite an unresolved conflict."
+    Invoke-PowerShellScript $migrationScript @("-InstallRoot", $conflictRoot, "-Finalize")
+    Assert-True (Test-Path (Join-Path $conflictRoot "covers\conflict.png")) "Finalization deleted a conflicting legacy cover."
 
     Write-Output "Windows installer script tests passed."
 } finally {
