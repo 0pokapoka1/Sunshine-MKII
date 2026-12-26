@@ -1,5 +1,6 @@
 param(
-    [string]$InstallRoot = (Split-Path -Parent $PSScriptRoot)
+    [string]$InstallRoot = (Split-Path -Parent $PSScriptRoot),
+    [switch]$Finalize
 )
 
 $ErrorActionPreference = "Stop"
@@ -19,8 +20,6 @@ function Get-FileHashValue {
     return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash
 }
 
-$script:MigrationCleanup = [System.Collections.Generic.List[string]]::new()
-
 function Move-FileSafely {
     param([string]$Source, [string]$Destination)
     if (-not (Test-Path -LiteralPath $Source -PathType Leaf)) { return }
@@ -36,7 +35,6 @@ function Move-FileSafely {
             return
         }
         if ((Get-FileHashValue $Source) -eq (Get-FileHashValue $Destination)) {
-            $script:MigrationCleanup.Add($Source)
         } else {
             Write-Warning "Preserving conflicting legacy file; destination was not overwritten: $Source"
         }
@@ -53,7 +51,6 @@ function Move-FileSafely {
         if ((Get-FileHashValue $Source) -ne (Get-FileHashValue $Destination)) {
             throw "Destination verification failed: $Destination"
         }
-        $script:MigrationCleanup.Add($Source)
     } finally {
         if (Test-Path -LiteralPath $temp) { Remove-Item -LiteralPath $temp -Force }
     }
@@ -161,7 +158,35 @@ function Merge-DirectorySafely {
         }
     }
 
-    $script:MigrationCleanup.Add($Source)
+    return $true
+}
+
+function Test-DirectoryMatches {
+    param([string]$Source, [string]$Destination)
+    if (-not (Test-Path -LiteralPath $Source -PathType Container)) { return $true }
+    if (-not (Test-Path -LiteralPath $Destination -PathType Container)) { return $false }
+
+    $sourceRoot = Get-Item -LiteralPath $Source -Force
+    $destinationRoot = Get-Item -LiteralPath $Destination -Force
+    if (($sourceRoot.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { return $false }
+    if (($destinationRoot.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { return $false }
+
+    $entries = @(Get-ChildItem -LiteralPath $Source -Force -Recurse)
+    foreach ($entry in $entries) {
+        if (($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { return $false }
+        $relative = $entry.FullName.Substring($Source.TrimEnd('\').Length).TrimStart('\')
+        $target = Join-Path $Destination $relative
+        if ($entry.PSIsContainer) {
+            if (-not (Test-Path -LiteralPath $target -PathType Container)) { return $false }
+            $targetItem = Get-Item -LiteralPath $target -Force
+            if (($targetItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { return $false }
+        } else {
+            if (-not (Test-Path -LiteralPath $target -PathType Leaf)) { return $false }
+            $targetItem = Get-Item -LiteralPath $target -Force
+            if (($targetItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { return $false }
+            if ((Get-FileHashValue $entry.FullName) -ne (Get-FileHashValue $target)) { return $false }
+        }
+    }
     return $true
 }
 
@@ -169,8 +194,53 @@ try {
     if (-not (Test-Path -LiteralPath $InstallRoot -PathType Container)) {
         throw "Install root does not exist: $InstallRoot"
     }
-    if (-not (Test-Path -LiteralPath $ConfigDir)) {
-        New-Item -ItemType Directory -Path $ConfigDir -Force | Out-Null
+    if ($Finalize) {
+        $coversSource = Join-Path $InstallRoot "covers"
+        $coversDestination = Join-Path $ConfigDir "covers"
+        $coversComplete = Test-DirectoryMatches -Source $coversSource -Destination $coversDestination
+
+        $sourceApps = Join-Path $InstallRoot "apps.json"
+        $destinationApps = Join-Path $ConfigDir "apps.json"
+        if (Test-Path -LiteralPath $sourceApps -PathType Leaf) {
+            if (Test-Path -LiteralPath $destinationApps -PathType Leaf) {
+                $sourceText = [System.IO.File]::ReadAllText($sourceApps)
+                if ($coversComplete -and (Test-Path -LiteralPath $coversDestination -PathType Container)) {
+                    $sourceText = $sourceText.Replace('./covers/', './config/covers/').Replace('.\/covers\/', './config/covers/')
+                }
+                $destinationText = [System.IO.File]::ReadAllText($destinationApps)
+                if ($sourceText -ceq $destinationText) {
+                    Remove-Item -LiteralPath $sourceApps -Force -ErrorAction Stop
+                } else {
+                    Write-Warning "Preserving legacy apps.json because it differs from the verified config copy."
+                }
+            }
+        }
+
+        foreach ($name in @("sunshine.conf", "sunshine_state.json")) {
+            $source = Join-Path $InstallRoot $name
+            $destination = Join-Path $ConfigDir $name
+            if ((Test-Path -LiteralPath $source -PathType Leaf) -and (Test-Path -LiteralPath $destination -PathType Leaf)) {
+                if ((Get-FileHashValue $source) -eq (Get-FileHashValue $destination)) {
+                    Remove-Item -LiteralPath $source -Force -ErrorAction Stop
+                } else {
+                    Write-Warning "Preserving conflicting legacy file: $source"
+                }
+            }
+        }
+
+        foreach ($name in @("credentials", "covers")) {
+            $source = Join-Path $InstallRoot $name
+            $destination = Join-Path $ConfigDir $name
+            if (Test-Path -LiteralPath $source -PathType Container) {
+                if (Test-DirectoryMatches -Source $source -Destination $destination) {
+                    Remove-Item -LiteralPath $source -Force -Recurse -ErrorAction Stop
+                } else {
+                    Write-Warning "Preserving legacy directory because it does not exactly match its verified config copy: $source"
+                }
+            }
+        }
+        Write-Output "Configuration migration finalized."
+        exit 0
     }
 
     foreach ($name in @("apps.json", "sunshine.conf", "sunshine_state.json")) {
@@ -222,17 +292,7 @@ try {
         Set-CredentialsAcl -Path $legacyCredentials
     }
 
-    # Delete only sources whose destination copies were fully verified. If
-    # cleanup is blocked, leave the duplicate source in place for recovery.
-    foreach ($sourcePath in ($script:MigrationCleanup | Select-Object -Unique)) {
-        try {
-            Remove-Item -LiteralPath $sourcePath -Force -Recurse -ErrorAction Stop
-        } catch {
-            Write-Warning "Verified destination is in place, but legacy source cleanup was deferred: $sourcePath ($($_.Exception.Message))"
-        }
-    }
-
-    Write-Output "Configuration migration completed."
+    Write-Output "Configuration migration prepared; legacy source data has been retained until installation finalization."
     exit 0
 } catch {
     Write-Error "Configuration migration failed; source data was retained wherever verification or migration did not complete. $($_.Exception.Message)"
