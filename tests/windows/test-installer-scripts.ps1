@@ -40,6 +40,8 @@ try {
     Assert-True ($nsisPackaging.Contains('$WINDIR/Sysnative/WindowsPowerShell/v1.0/powershell.exe')) "NSIS PowerShell executable path is not CPack-safe."
     Assert-True ($nsisPackaging.Contains('$INSTDIR/scripts/sunshine-setup.ps1')) "NSIS setup script path is not CPack-safe."
     Assert-True ($nsisPackaging -notmatch '\\Sysnative') "NSIS packaging contains a backslash-based Sysnative path."
+    Assert-True ($nsisPackaging -notmatch 'StrCmp \$R4 "0"') "NSIS CPack commands contain an unescaped comparison quote."
+    Assert-True ($nsisPackaging -notmatch 'MessageBox MB_ICONSTOP "') "NSIS CPack commands contain an unescaped message quote."
     foreach ($vmouseScript in @("install-vmouse.bat", "uninstall-vmouse.bat")) {
         $vmouseContent = Get-Content -LiteralPath (Join-Path $repoRoot ("src_assets\windows\misc\vmouse\" + $vmouseScript)) -Raw
         Assert-True ($vmouseContent -notmatch "ApolloService|Apollo") "Zako driver script still contains an Apollo-specific dependency: $vmouseScript"
