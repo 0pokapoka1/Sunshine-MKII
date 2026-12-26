@@ -465,8 +465,14 @@ if ($Action -eq "install") {
     }
     Write-Information ""
 
-    # Remove legacy copies only after every required installation step succeeded.
+    # Finalize service state and legacy config cleanup only after all required steps succeeded.
     if ($script:SetupFailures.Count -eq 0) {
+        $finalizeServiceScript = Join-Path $RootDir "scripts\install-service.bat"
+        Invoke-RequiredScript `
+            -ScriptPath $finalizeServiceScript `
+            -Arguments "finalize" `
+            -Description "Finalizing service startup configuration" `
+            -Emoji "⚡"
         Invoke-RequiredScript `
             -ScriptPath $migrateConfigScript `
             -Arguments "finalize" `
