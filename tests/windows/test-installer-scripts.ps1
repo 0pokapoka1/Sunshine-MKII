@@ -54,8 +54,12 @@ try {
     Assert-True ($setupScript.Contains('aborting uninstall so the cleanup script and recovery payload remain available.')) "Failed Zako cleanup does not preserve the recovery path."
     Assert-True ($setupScript.Contains('Sunshine service and application files will be retained so driver cleanup can be retried.')) "Failed Zako cleanup does not preserve the Sunshine service and application."
     $zakoFailureIndex = $setupScript.IndexOf('$script:SetupFailures.Add($failure)')
-    $zakoAbortIndex = $setupScript.IndexOf('            exit 1', $zakoFailureIndex)
-    $serviceRemovalIndex = $setupScript.IndexOf('# 3. Uninstall service', $zakoFailureIndex)
+    $zakoAbortIndex = -1
+    $serviceRemovalIndex = -1
+    if ($zakoFailureIndex -ge 0) {
+        $zakoAbortIndex = $setupScript.IndexOf('            exit 1', $zakoFailureIndex)
+        $serviceRemovalIndex = $setupScript.IndexOf('# 3. Uninstall service', $zakoFailureIndex)
+    }
     Assert-True ($zakoFailureIndex -ge 0 -and $zakoAbortIndex -gt $zakoFailureIndex -and $serviceRemovalIndex -gt $zakoAbortIndex) "Failed Zako cleanup does not abort before Sunshine service removal."
     # PATH updater: exact-token matching, idempotence, removal, and registry type preservation.
     $pathInstallRoot = Join-Path $tempRoot "Sunshine Install"
