@@ -38,11 +38,24 @@ if exist "%OLD_DIR%\credentials\" (
 rem Create the credentials directory if it wasn't migrated or already existing
 if not exist "%NEW_DIR%\credentials\" mkdir "%NEW_DIR%\credentials"
 
-rem Disallow read access to the credentials directory contents for normal users
-rem Note: We must use the SIDs directly because "Users" and "Administrators" are localized
-icacls "%NEW_DIR%\credentials" /inheritance:r
-icacls "%NEW_DIR%\credentials" /grant:r *S-1-5-32-544:(OI)(CI)(F)
-icacls "%NEW_DIR%\credentials" /grant:r *S-1-5-32-545:(R)
+rem Restrict credentials to LocalSystem and local Administrators.
+rem The Sunshine Windows service runs as LocalSystem. Use SIDs because account
+rem names are localized; apply the ACL changes to existing files as well.
+icacls "%NEW_DIR%\credentials" /inheritance:r /T /C
+if errorlevel 1 (
+    echo ERROR: Failed to remove inherited credentials permissions.
+    exit /b 1
+)
+icacls "%NEW_DIR%\credentials" /grant:r *S-1-5-18:(OI)(CI)(F) *S-1-5-32-544:(OI)(CI)(F) /T /C
+if errorlevel 1 (
+    echo ERROR: Failed to grant LocalSystem and Administrators access to credentials.
+    exit /b 1
+)
+icacls "%NEW_DIR%\credentials" /remove:g *S-1-5-32-545 /T /C
+if errorlevel 1 (
+    echo ERROR: Failed to remove Users-group access to credentials.
+    exit /b 1
+)
 
 rem Migrate the covers directory
 if exist "%OLD_DIR%\covers\" (
