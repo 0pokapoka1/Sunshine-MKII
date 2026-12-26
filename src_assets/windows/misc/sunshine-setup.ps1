@@ -546,7 +546,9 @@ if ($Action -eq "install") {
             -Description "Removing Zako Virtual Mouse driver" `
             -Emoji "🖱️"
         if ($uninstallVmouseResult -ne 0) {
-            Write-LogMessage -Message "Zako driver cleanup did not complete (exit code $uninstallVmouseResult); its retained files were left for safe recovery." -Level "Warning"
+            $failure = "Zako driver cleanup did not complete (exit code $uninstallVmouseResult); aborting uninstall so the cleanup script and recovery payload remain available."
+            $script:SetupFailures.Add($failure)
+            Write-LogMessage -Message $failure -Level "Error"
         }
     }
     Write-Information ""
