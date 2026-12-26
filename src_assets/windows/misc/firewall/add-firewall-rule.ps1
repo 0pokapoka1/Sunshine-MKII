@@ -36,7 +36,10 @@ try {
     }
     $legacy = Get-NetFirewallRule -DisplayName "Sunshine" -ErrorAction SilentlyContinue | Where-Object { $_.Name -notin @($tcpName, $udpName) }
     foreach ($rule in $legacy) {
-        if (Test-ManagedLegacyRule -Rule $rule -Executable $exe) { Remove-NetFirewallRule -Name $rule.Name -ErrorAction Stop }
+        if (Test-ManagedLegacyRule -Rule $rule -Executable $exe) {
+            try { Remove-NetFirewallRule -Name $rule.Name -ErrorAction Stop }
+            catch { Write-Warning "New rules are verified, but legacy rule cleanup failed for $($rule.Name): $($_.Exception.Message)" }
+        }
     }
     Write-Output "Inbound TCP and UDP firewall rules installed and verified."
     exit 0
