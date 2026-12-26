@@ -316,7 +316,7 @@ if ($Action -eq "install") {
 
         try {
             $icaclsProcess = Start-Process `
-                -FilePath "icacls.exe" `
+                -FilePath (Join-Path $env:SystemRoot "System32\icacls.exe") `
                 -ArgumentList "`"$RootDir`" /reset" `
                 -Wait `
                 -PassThru `
