@@ -43,6 +43,18 @@ function Stop-AndRemoveService {
         Start-Sleep -Milliseconds 500
     }
 }
+function Get-ServiceConfiguration {
+    param([string]$Name)
+    $output = & "$env:SystemRoot\System32\sc.exe" qc $Name 2>&1
+    if ($LASTEXITCODE -ne 0) { throw "Could not query service configuration for $Name." }
+    $text = $output -join [Environment]::NewLine
+    $binaryMatch = [regex]::Match($text, 'BINARY_PATH_NAME\s*:\s*(.+)')
+    $startMatch = [regex]::Match($text, 'START_TYPE\s*:\s*(\d+)')
+    if (-not $binaryMatch.Success -or -not $startMatch.Success) {
+        throw "Service configuration for $Name is incomplete."
+    }
+    return @{ BinaryPath = $binaryMatch.Groups[1].Value.Trim().Trim('"'); StartCode = $startMatch.Groups[1].Value; Text = $text }
+}
 function Get-SavedStartType {
     $candidates = @(
         $stateFile,
@@ -99,6 +111,21 @@ try {
     }
 
     Invoke-Sc @("description", $serviceName, "Sunshine is a self-hosted game stream host for Moonlight.")
+    $configuration = Get-ServiceConfiguration -Name $serviceName
+    if (-not [string]::Equals($configuration.BinaryPath, $serviceBin, [StringComparison]::OrdinalIgnoreCase)) {
+        throw "Service binary path verification failed. Expected '$serviceBin', got '$($configuration.BinaryPath)'."
+    }
+    $expectedStartCode = switch ($startType) {
+        { $_ -in @("auto", "delayed-auto") } { "2" }
+        "demand" { "3" }
+        "disabled" { "4" }
+    }
+    if ($configuration.StartCode -ne $expectedStartCode) {
+        throw "Service start type verification failed. Expected code $expectedStartCode, got $($configuration.StartCode)."
+    }
+    if ($startType -eq "delayed-auto" -and $configuration.Text -notmatch '\(DELAYED\)') {
+        throw "Delayed automatic service startup was not applied."
+    }
     if ($startType -ne "disabled") {
         & "$env:SystemRoot\System32\sc.exe" start $serviceName | Out-Null
         if ($LASTEXITCODE -ne 0 -and (Get-ServiceState $serviceName) -ne "RUNNING") {
