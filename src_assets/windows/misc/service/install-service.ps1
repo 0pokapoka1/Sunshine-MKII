@@ -99,14 +99,16 @@ try {
     }
 
     Invoke-Sc @("description", $serviceName, "Sunshine is a self-hosted game stream host for Moonlight.")
-    & "$env:SystemRoot\System32\sc.exe" start $serviceName | Out-Null
-    if ($LASTEXITCODE -ne 0 -and (Get-ServiceState $serviceName) -ne "RUNNING") {
-        throw "Could not start $serviceName."
-    }
-    $deadline = (Get-Date).AddSeconds(30)
-    while ((Get-ServiceState $serviceName) -ne "RUNNING") {
-        if ((Get-Date) -ge $deadline) { throw "Timed out waiting for $serviceName to start." }
-        Start-Sleep -Milliseconds 500
+    if ($startType -ne "disabled") {
+        & "$env:SystemRoot\System32\sc.exe" start $serviceName | Out-Null
+        if ($LASTEXITCODE -ne 0 -and (Get-ServiceState $serviceName) -ne "RUNNING") {
+            throw "Could not start $serviceName."
+        }
+        $deadline = (Get-Date).AddSeconds(30)
+        while ((Get-ServiceState $serviceName) -ne "RUNNING") {
+            if ((Get-Date) -ge $deadline) { throw "Timed out waiting for $serviceName to start." }
+            Start-Sleep -Milliseconds 500
+        }
     }
 
     if ($saved.Source) { Remove-Item -LiteralPath $saved.Source -Force }
