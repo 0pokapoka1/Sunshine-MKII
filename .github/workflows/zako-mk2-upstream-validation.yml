@@ -1,0 +1,23 @@
+name: Zako MK2 Upstream Validation
+permissions: {}
+
+concurrency:
+  group: zako-mk2-upstream-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+on:
+  push:
+    branches:
+      - feature/zako-mk2-upstream
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    name: Windows build and tests
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci-windows.yml
+    with:
+      publish_release: 'false'
+      release_commit: ${{ github.sha }}
+      release_version: '1.0.0.1'
