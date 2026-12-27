@@ -39,6 +39,7 @@ try {
     $nsisPackaging = Get-Content -LiteralPath (Join-Path $repoRoot "cmake\packaging\windows_nsis.cmake") -Raw
     Assert-True ($nsisPackaging.Contains('$WINDIR/Sysnative/WindowsPowerShell/v1.0/powershell.exe')) "NSIS PowerShell executable path is not CPack-safe."
     Assert-True ($nsisPackaging.Contains("CPACK_NSIS_INSTALLER_MUI_ICON_CODE") -and $nsisPackaging.Contains("MUI_PAGE_CUSTOMFUNCTION_PRE PreWelcomePage") -and $nsisPackaging.Contains("SOFTWARE\\AlkaidLab\\Sunshine") -and $nsisPackaging.Contains("InstallDir")) "NSIS installer does not reuse the existing Foundation Sunshine install directory."
+    Assert-True ($nsisPackaging.Contains("IfFileExists '$0\\sunshine.exe'") -and $nsisPackaging.Contains("IfFileExists '$0\\tools\\sunshinesvc.exe'") -and -not $nsisPackaging.Contains("IfFileExists '$0\\*.*'")) "NSIS must verify a real Foundation executable before reusing a registry install path."
     Assert-True ($nsisPackaging.Contains('StrCmp "$INSTDIR" "@CPACK_NSIS_INSTALL_ROOT@\\@CPACK_PACKAGE_INSTALL_DIRECTORY@" 0 SkipFoundationPathRead') -and -not $nsisPackaging.Contains('StrCmp $IS_DEFAULT_INSTALLDIR')) "NSIS Foundation path detection runs before CPack initializes its default-install-directory flag."
     Assert-True ($nsisPackaging.IndexOf("SetRegView 32") -gt $nsisPackaging.IndexOf('ReadRegStr $0 HKLM')) "NSIS does not restore CPack's default registry view after reading the Foundation install path."
     Assert-True ($nsisPackaging.Contains('$INSTDIR/scripts/sunshine-setup.ps1')) "NSIS setup script path is not CPack-safe."
