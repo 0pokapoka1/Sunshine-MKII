@@ -586,4 +586,3 @@ for /L %%I in (1,1,30) do (
 sc query SunshineService | find /I "STOPPED" >nul 2>&1
 if errorlevel 1 exit /b 1
 exit /b 0
-
