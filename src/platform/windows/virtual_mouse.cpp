@@ -183,6 +183,13 @@ namespace platf {
         discard_captured_delta(int64_t &accumulated, int64_t captured) {
         accumulated -= captured;
       }
+      void
+        clear_pending_input_state(uint8_t &buttons, int64_t &accum_dx, int64_t &accum_dy, bool &accum_dirty) {
+        buttons = 0;
+        accum_dx = 0;
+        accum_dy = 0;
+        accum_dirty = false;
+      }
     }  // namespace detail
 
     // ========================================================================
@@ -310,23 +317,34 @@ namespace platf {
               if (!accum_dirty) {
                 lk.unlock();
                 std::lock_guard<std::mutex> send_lk(send_mutex);
-                const auto now = std::chrono::steady_clock::now();
-                if (now - last_reopen_attempt >= REOPEN_RETRY_INTERVAL) {
-                  last_reopen_attempt = now;
-                  if (hDevice == INVALID_HANDLE_VALUE) {
-                    if (open()) {
-                      VMOUSE_LOG(info) << "vmouse: Re-acquired virtual mouse device after disconnect (proactive)"sv;
-                    }
-                  } else {
-                    PHIDP_PREPARSED_DATA pp = nullptr;
-                    if (!HidD_GetPreparsedData(hDevice, &pp)) {
-                      // Treat any failure as device gone (the only documented
-                      // way this fails on a still-attached device is OOM).
-                      VMOUSE_LOG(warning) << "vmouse: Liveness ping failed, closing stale handle"sv;
-                      close();
-                      last_reopen_attempt = {};
+                {
+                  // move() only takes state_mutex. Recheck while holding it so a
+                  // newly queued delta is never discarded by a concurrent liveness probe.
+                  std::lock_guard<std::mutex> state_lk(state_mutex);
+                  if (accum_dirty) {
+                    continue;
+                  }
+
+                  const auto now = std::chrono::steady_clock::now();
+                  if (now - last_reopen_attempt >= REOPEN_RETRY_INTERVAL) {
+                    last_reopen_attempt = now;
+                    if (hDevice == INVALID_HANDLE_VALUE) {
+                      if (open()) {
+                        VMOUSE_LOG(info) << "vmouse: Re-acquired virtual mouse device after disconnect (proactive)"sv;
+                      }
                     } else {
-                      HidD_FreePreparsedData(pp);
+                      PHIDP_PREPARSED_DATA pp = nullptr;
+                      if (!HidD_GetPreparsedData(hDevice, &pp)) {
+                        // The device disappeared without an input report failing.
+                        // Clear its held-button snapshot before a later reconnect so
+                        // stale presses cannot be replayed to the re-enumerated device.
+                        VMOUSE_LOG(warning) << "vmouse: Liveness ping failed, closing stale handle"sv;
+                        close();
+                        detail::clear_pending_input_state(buttonState, accum_dx, accum_dy, accum_dirty);
+                        last_reopen_attempt = {};
+                      } else {
+                        HidD_FreePreparsedData(pp);
+                      }
                     }
                   }
                 }
