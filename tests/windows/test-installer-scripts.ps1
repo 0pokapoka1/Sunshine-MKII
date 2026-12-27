@@ -1,0 +1,277 @@
+$ErrorActionPreference = "Stop"
+$repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
+$tempRoot = Join-Path ([IO.Path]::GetTempPath()) ("SunshineInstallerTests-" + [guid]::NewGuid().ToString("N"))
+$registrySubKey = "Software\LizardByte\SunshineInstallerTests\" + [guid]::NewGuid().ToString("N")
+$registryPath = "HKCU:\" + $registrySubKey
+$registryKey = $null
+
+function Assert-True {
+    param([bool]$Condition, [string]$Message)
+    if (-not $Condition) { throw $Message }
+}
+function Invoke-PowerShellScript {
+    param([string]$Path, [string[]]$Arguments)
+    & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File $Path @Arguments
+    if ($LASTEXITCODE -ne 0) { throw "Script failed ($LASTEXITCODE): $Path" }
+}
+
+try {
+    New-Item -ItemType Directory -Path $tempRoot -Force | Out-Null
+
+    # Parameter defaults must not evaluate PSScriptRoot before script execution.
+    $miscScripts = Join-Path $repoRoot "src_assets\windows\misc"
+    foreach ($candidate in Get-ChildItem -LiteralPath $miscScripts -Filter "*.ps1" -Recurse) {
+        $tokens = $null
+        $parseErrors = $null
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile($candidate.FullName, [ref]$tokens, [ref]$parseErrors)
+        Assert-True ($parseErrors.Count -eq 0) "PowerShell parse failed: $($candidate.FullName)"
+        if ($ast.ParamBlock) {
+            foreach ($parameter in $ast.ParamBlock.Parameters) {
+                if ($parameter.DefaultValue -and $parameter.DefaultValue.Extent.Text -match '\$PSScriptRoot') {
+                    throw "Unsafe PSScriptRoot evaluation in a parameter default: $($candidate.FullName)"
+                }
+            }
+        }
+    }
+
+    # CPack serializes NSIS commands into CPackConfig.cmake. Keep Windows paths
+    # slash-normalized so CMake does not parse a backslash-S sequence as an invalid escape.
+    $nsisPackaging = Get-Content -LiteralPath (Join-Path $repoRoot "cmake\packaging\windows_nsis.cmake") -Raw
+    Assert-True ($nsisPackaging.Contains('$WINDIR/Sysnative/WindowsPowerShell/v1.0/powershell.exe')) "NSIS PowerShell executable path is not CPack-safe."
+    Assert-True ($nsisPackaging.Contains('$INSTDIR/scripts/sunshine-setup.ps1')) "NSIS setup script path is not CPack-safe."
+    Assert-True ($nsisPackaging -notmatch '\\Sysnative') "NSIS packaging contains a backslash-based Sysnative path."
+    # CPack parses the serialized config a second time; preserve escaped quotes
+    # so the generated project.nsi receives actual NSIS quotes, not semicolons.
+    Assert-True ($nsisPackaging.Contains('StrCmp $R4 \\\"0\\\" install_done')) "NSIS comparison quotes are not escaped through CPack serialization."
+    Assert-True ($nsisPackaging.Contains('-File \\\"$INSTDIR/scripts/sunshine-setup.ps1\\\"')) "NSIS PowerShell script path quotes are not escaped through CPack serialization."
+    Assert-True ($nsisPackaging.Contains('MessageBox MB_ICONSTOP \\\"Sunshine setup failed')) "NSIS message quotes are not escaped through CPack serialization."
+    foreach ($vmouseScript in @("install-vmouse.bat", "uninstall-vmouse.bat")) {
+        $vmouseContent = Get-Content -LiteralPath (Join-Path $repoRoot ("src_assets\windows\misc\vmouse\" + $vmouseScript)) -Raw
+        Assert-True ($vmouseContent -notmatch "ApolloService|Apollo") "Zako driver script still contains an Apollo-specific dependency: $vmouseScript"
+    }
+    # Guard the Zako preservation contract across both Windows installers.
+    $wixInstaller = Get-Content -LiteralPath (Join-Path $repoRoot "cmake\packaging\wix_resources\sunshine-installer.wxs") -Raw
+    $windowsPackaging = Get-Content -LiteralPath (Join-Path $repoRoot "cmake\packaging\windows.cmake") -Raw
+    $vmouseInstall = Get-Content -LiteralPath (Join-Path $repoRoot "src_assets\windows\misc\vmouse\install-vmouse.bat") -Raw
+    $vmouseUninstall = Get-Content -LiteralPath (Join-Path $repoRoot "src_assets\windows\misc\vmouse\uninstall-vmouse.bat") -Raw
+    Assert-True ($nsisPackaging.Contains("vmouse_uninstall_upgrade:") -and $nsisPackaging.Contains("-PreserveVmouseDriver")) "NSIS upgrade does not preserve the Zako driver."
+    Assert-True ($nsisPackaging.Contains("vmouse_uninstall_full:")) "NSIS full-uninstall path is missing."
+    Assert-True ($wixInstaller.Contains('Id="CA_SunshineUninstallUpgrade"') -and $wixInstaller.Contains("-PreserveVmouseDriver")) "WiX major upgrade does not preserve the Zako driver."
+    Assert-True ($wixInstaller.Contains('Id="CA_SunshineUninstall"') -and $wixInstaller.Contains('Before="RemoveFiles"')) "WiX full-uninstall cleanup is not scheduled before file removal."
+    Assert-True ($wixInstaller.Contains("UPGRADINGPRODUCTCODE")) "WiX does not distinguish major upgrade from full uninstall."
+    Assert-True ($windowsPackaging.Contains('if(CMAKE_SYSTEM_PROCESSOR MATCHES "AMD64")') -and $windowsPackaging.Contains('include(${CMAKE_MODULE_PATH}/packaging/zako_vmouse.cmake)')) "Zako package is not restricted to AMD64."
+    Assert-True ($vmouseInstall.Contains("DEVPKEY_Device_DriverVersion") -and $vmouseInstall.Contains("The bundled Virtual Mouse driver version is already active; skipping the reinstall.")) "Zako install does not verify and preserve an already-current device."
+    $sameDriverSkipIndex = $vmouseInstall.IndexOf("The bundled Virtual Mouse driver version is already active; skipping the reinstall.")
+    $serviceStopIndex = $vmouseInstall.IndexOf("Stopping Sunshine service...")
+    Assert-True ($sameDriverSkipIndex -ge 0 -and $serviceStopIndex -gt $sameDriverSkipIndex) "An already-current Zako driver can be re-enumerated before the skip path."
+    Assert-True ($vmouseUninstall.Contains("Retaining the Zako test-signing certificate")) "Full uninstall may remove a machine-wide certificate shared by other drivers."
+    $setupScript = Get-Content -LiteralPath (Join-Path $repoRoot "src_assets\windows\misc\sunshine-setup.ps1") -Raw
+    $elevationPreserveIndex = $setupScript.IndexOf('if ($PreserveVmouseDriver)')
+    $elevationLaunchIndex = $setupScript.IndexOf('Start-Process (Join-Path $PSHOME "powershell.exe")')
+    Assert-True ($elevationPreserveIndex -ge 0 -and $elevationLaunchIndex -gt $elevationPreserveIndex -and $setupScript.Substring($elevationPreserveIndex, $elevationLaunchIndex - $elevationPreserveIndex).Contains('$arguments += " -PreserveVmouseDriver"')) "Administrator elevation drops the Zako-preservation switch during an NSIS upgrade."
+    Assert-True ($setupScript.Contains('$script:SetupFailures.Add($failure)')) "Failed Zako cleanup is not propagated as an uninstall failure."
+    Assert-True ($setupScript.Contains('aborting uninstall so the cleanup script and recovery payload remain available.')) "Failed Zako cleanup does not preserve the recovery path."
+    Assert-True ($setupScript.Contains('Sunshine service and application files will be retained so driver cleanup can be retried.')) "Failed Zako cleanup does not preserve the Sunshine service and application."
+    $zakoFailureIndex = $setupScript.IndexOf('$script:SetupFailures.Add($failure)')
+    $zakoAbortIndex = -1
+    $serviceRemovalIndex = -1
+    if ($zakoFailureIndex -ge 0) {
+        $zakoAbortIndex = $setupScript.IndexOf('            exit 1', $zakoFailureIndex)
+        $serviceRemovalIndex = $setupScript.IndexOf('# 3. Uninstall service', $zakoFailureIndex)
+    }
+    Assert-True ($zakoFailureIndex -ge 0 -and $zakoAbortIndex -gt $zakoFailureIndex -and $serviceRemovalIndex -gt $zakoAbortIndex) "Failed Zako cleanup does not abort before Sunshine service removal."
+    # PATH updater: exact-token matching, idempotence, removal, and registry type preservation.
+    $pathInstallRoot = Join-Path $tempRoot "Sunshine Install"
+    New-Item -ItemType Directory -Path $pathInstallRoot -Force | Out-Null
+    $registryKey = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey($registrySubKey)
+    $initialPath = "C:\Existing;" + $pathInstallRoot + "-Old;;"
+    $registryKey.SetValue("Path", $initialPath, [Microsoft.Win32.RegistryValueKind]::ExpandString)
+    $pathScript = Join-Path $repoRoot "src_assets\windows\misc\path\update-path.ps1"
+
+    Invoke-PowerShellScript $pathScript @("-Action", "add", "-InstallRoot", $pathInstallRoot, "-RegistryPath", $registryPath)
+    $afterAdd = $registryKey.GetValue("Path", $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+    $parts = $afterAdd.Split([char[]]@(';'))
+    Assert-True ($parts -contains $pathInstallRoot) "PATH did not gain the exact Sunshine root."
+    Assert-True ($parts -contains (Join-Path $pathInstallRoot "tools")) "PATH did not gain the tools directory."
+    Assert-True ($parts -contains ($pathInstallRoot + "-Old")) "PATH substring collision changed an unrelated entry."
+    Assert-True (@($parts | Where-Object { $_ -eq "" }).Count -ge 2) "PATH empty tokens were not preserved."
+    Assert-True ($registryKey.GetValueKind("Path") -eq [Microsoft.Win32.RegistryValueKind]::ExpandString) "PATH registry type changed."
+
+    Invoke-PowerShellScript $pathScript @("-Action", "add", "-InstallRoot", $pathInstallRoot, "-RegistryPath", $registryPath)
+    $afterSecondAdd = $registryKey.GetValue("Path", $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+    Assert-True ($afterSecondAdd -ceq $afterAdd) "PATH add operation is not idempotent."
+
+    Invoke-PowerShellScript $pathScript @("-Action", "remove", "-InstallRoot", $pathInstallRoot, "-RegistryPath", $registryPath)
+    $afterRemove = $registryKey.GetValue("Path", $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+    Assert-True ($afterRemove -ceq $initialPath) "PATH removal did not restore the original value exactly."
+    Assert-True ($registryKey.GetValueKind("Path") -eq [Microsoft.Win32.RegistryValueKind]::ExpandString) "PATH registry type changed after removal."
+
+    # A missing PATH value must fail without creating or overwriting one.
+    $missingPathSubKey = $registrySubKey + "\MissingPathValue"
+    $missingPathKey = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey($missingPathSubKey)
+    try {
+        & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File $pathScript -Action add -InstallRoot $pathInstallRoot -RegistryPath ("HKCU:\" + $missingPathSubKey)
+        $missingPathExit = $LASTEXITCODE
+        Assert-True ($missingPathExit -ne 0) "PATH updater accepted a missing registry value."
+        Assert-True (-not ($missingPathKey.GetValueNames() -contains "Path")) "PATH updater created a partial value after read failure."
+    } finally {
+        $missingPathKey.Dispose()
+    }
+
+    # Verify the default root calculation matches CMake's flattened scripts install layout.
+    $defaultLayoutRoot = Join-Path $tempRoot "Default Layout Install"
+    $defaultScripts = Join-Path $defaultLayoutRoot "scripts"
+    New-Item -ItemType Directory -Path $defaultScripts -Force | Out-Null
+    Copy-Item -LiteralPath $pathScript -Destination (Join-Path $defaultScripts "update-path.ps1")
+    Invoke-PowerShellScript (Join-Path $defaultScripts "update-path.ps1") @("-Action", "add", "-RegistryPath", $registryPath)
+    $defaultPath = $registryKey.GetValue("Path", $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+    Assert-True ($defaultPath.Contains($defaultLayoutRoot)) "Default PATH install-root resolution is incorrect."
+    Invoke-PowerShellScript (Join-Path $defaultScripts "update-path.ps1") @("-Action", "remove", "-RegistryPath", $registryPath)
+    Assert-True (($registryKey.GetValue("Path", $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)) -ceq $initialPath) "Default PATH removal did not restore the original value."
+
+    # Migration: move and verify files, preserve conflicts and unrelated root files, and be repeatable.
+    $migrationRoot = Join-Path $tempRoot "Migration Install"
+    $configRoot = Join-Path $migrationRoot "config"
+    New-Item -ItemType Directory -Path (Join-Path $migrationRoot "covers") -Force | Out-Null
+    New-Item -ItemType Directory -Path $configRoot -Force | Out-Null
+    [IO.File]::WriteAllText((Join-Path $migrationRoot "apps.json"), '{"image":"./covers/cover.png"}')
+    [IO.File]::WriteAllText((Join-Path $migrationRoot "sunshine.conf"), "legacy-config")
+    [IO.File]::WriteAllText((Join-Path $configRoot "sunshine.conf"), "current-config")
+    [IO.File]::WriteAllText((Join-Path $migrationRoot "covers\cover.png"), "cover-data")
+    New-Item -ItemType Directory -Path (Join-Path $migrationRoot "credentials") -Force | Out-Null
+    [IO.File]::WriteAllText((Join-Path $migrationRoot "credentials\secret.json"), "secret-data")
+    [IO.File]::WriteAllText((Join-Path $migrationRoot "keep.txt"), "keep-text")
+    [IO.File]::WriteAllText((Join-Path $migrationRoot "keep.log"), "keep-log")
+    $migrationScript = Join-Path $repoRoot "src_assets\windows\misc\migration\migrate-config.ps1"
+    $processScript = Join-Path $repoRoot "src_assets\windows\misc\sunshine-setup-process.ps1"
+
+    Invoke-PowerShellScript $migrationScript @("-InstallRoot", $migrationRoot)
+    Assert-True (Test-Path (Join-Path $configRoot "apps.json")) "apps.json was not migrated."
+    Assert-True ((Get-Content (Join-Path $configRoot "apps.json") -Raw).Contains("./config/covers/cover.png")) "Cover path was not updated after complete migration."
+    Assert-True ((Get-Content (Join-Path $configRoot "sunshine.conf") -Raw) -eq "current-config") "Existing config was overwritten."
+    Assert-True ((Get-Content (Join-Path $migrationRoot "sunshine.conf") -Raw) -eq "legacy-config") "Conflicting legacy config was deleted."
+    Assert-True (Test-Path (Join-Path $configRoot "covers\cover.png")) "Cover image was not migrated."
+    $credentialFile = Join-Path $configRoot "credentials\secret.json"
+    Assert-True (Test-Path $credentialFile) "Credentials were not migrated."
+    $credentialAcl = Get-Acl -LiteralPath $credentialFile
+    $credentialSids = @($credentialAcl.Access | ForEach-Object { $_.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value })
+    Assert-True ($credentialSids -contains "S-1-5-18") "SYSTEM does not have an explicit credentials ACL."
+    Assert-True ($credentialSids -contains "S-1-5-32-544") "Administrators do not have an explicit credentials ACL."
+    Assert-True ($credentialSids -notcontains "S-1-5-32-545") "Users still have an explicit credentials ACL."
+    Assert-True (Test-Path (Join-Path $migrationRoot "keep.txt")) "Unrelated TXT file was deleted."
+    Assert-True (Test-Path (Join-Path $migrationRoot "keep.log")) "Unrelated LOG file was deleted."
+    Assert-True (Test-Path (Join-Path $migrationRoot "apps.json")) "Legacy apps.json was deleted before install finalization."
+    Assert-True (Test-Path (Join-Path $migrationRoot "covers")) "Legacy covers were deleted before install finalization."
+    Invoke-PowerShellScript $migrationScript @("-InstallRoot", $migrationRoot, "-Finalize")
+    Assert-True (-not (Test-Path (Join-Path $migrationRoot "apps.json"))) "Verified legacy apps.json was not cleaned after finalization."
+    Assert-True (-not (Test-Path (Join-Path $migrationRoot "covers"))) "Verified legacy covers were not cleaned after finalization."
+    Assert-True (Test-Path (Join-Path $migrationRoot "sunshine.conf")) "Conflicting legacy config was deleted during finalization."
+    Assert-True (Test-Path (Join-Path $migrationRoot "keep.txt")) "Finalization deleted unrelated TXT data."
+    Invoke-PowerShellScript $migrationScript @("-InstallRoot", $migrationRoot)
+
+    # Required batch scripts must propagate child exit codes, including paths with spaces.
+    function Write-LogMessage {
+        param([string]$Message, [string]$Level, [string]$Color)
+    }
+    $script:SetupFailures = [System.Collections.Generic.List[string]]::new()
+    . $processScript
+    $batchDir = Join-Path $tempRoot "Batch Script Test"
+    New-Item -ItemType Directory -Path $batchDir -Force | Out-Null
+    $failingBatch = Join-Path $batchDir "returns-23.bat"
+    [IO.File]::WriteAllText($failingBatch, "@echo off" + [Environment]::NewLine + "exit /b 23" + [Environment]::NewLine)
+    $successfulBatch = Join-Path $batchDir "returns-0.bat"
+    [IO.File]::WriteAllText($successfulBatch, "@echo off" + [Environment]::NewLine + "exit /b 0" + [Environment]::NewLine)
+    $failedMessage = ""
+    try { Invoke-RequiredScript -ScriptPath $failingBatch } catch { $failedMessage = $_.Exception.Message }
+    Assert-True ($failedMessage -match "exit code 23") "Required batch wrapper did not propagate its exit code."
+    Assert-True ($script:SetupFailures.Count -eq 1) "Required batch failure was not recorded."
+    $successResult = Invoke-RequiredScript -ScriptPath $successfulBatch
+    Assert-True ($successResult -eq 0) "Successful required batch script returned an error."
+    $missingFailed = $false
+    try { Invoke-RequiredScript -ScriptPath (Join-Path $batchDir "missing.bat") } catch { $missingFailed = $true }
+    Assert-True $missingFailed "Missing required batch script was not rejected."
+    Assert-True ($script:SetupFailures.Count -eq 2) "Missing required script failure was not recorded."
+
+    # Saved service startup state is retained until setup finalization, then matching copies are cleaned.
+    $serviceProgramData = Join-Path $tempRoot "Service ProgramData"
+    $serviceLocalData = Join-Path $tempRoot "Service LocalData"
+    $serviceStateName = "LizardByte\Sunshine\service_start_type.txt"
+    $programState = Join-Path $serviceProgramData $serviceStateName
+    $localState = Join-Path $serviceLocalData $serviceStateName
+    New-Item -ItemType Directory -Path (Split-Path -Parent $programState) -Force | Out-Null
+    New-Item -ItemType Directory -Path (Split-Path -Parent $localState) -Force | Out-Null
+    [IO.File]::WriteAllText($programState, "3")
+    [IO.File]::WriteAllText($localState, "3")
+    $previousProgramData = $env:ProgramData
+    $previousLocalAppData = $env:LOCALAPPDATA
+    try {
+        $env:ProgramData = $serviceProgramData
+        $env:LOCALAPPDATA = $serviceLocalData
+        $serviceInstallerWrapper = Join-Path $repoRoot "src_assets\windows\misc\service\install-service.bat"
+        $serviceFinalizeResult = Invoke-RequiredScript -ScriptPath $serviceInstallerWrapper -Arguments "finalize"
+        Assert-True ($serviceFinalizeResult -eq 0) "Service-state finalization wrapper returned an error."
+        Assert-True (-not (Test-Path $programState)) "ProgramData service state was not finalized."
+        Assert-True (-not (Test-Path $localState)) "Legacy LocalAppData service state was not finalized."
+    } finally {
+        $env:ProgramData = $previousProgramData
+        $env:LOCALAPPDATA = $previousLocalAppData
+    }
+
+    $defaultMigrationRoot = Join-Path $tempRoot "Default Migration Install"
+    $defaultMigrationScripts = Join-Path $defaultMigrationRoot "scripts"
+    New-Item -ItemType Directory -Path $defaultMigrationScripts -Force | Out-Null
+    Copy-Item -LiteralPath $migrationScript -Destination (Join-Path $defaultMigrationScripts "migrate-config.ps1")
+    [IO.File]::WriteAllText((Join-Path $defaultMigrationRoot "sunshine.conf"), "default-root-config")
+    Invoke-PowerShellScript (Join-Path $defaultMigrationScripts "migrate-config.ps1") @()
+    Assert-True ((Get-Content (Join-Path $defaultMigrationRoot "config\sunshine.conf") -Raw) -eq "default-root-config") "Default migration install-root resolution is incorrect."
+
+    # Service script default-root resolution is exercised from the flattened install layout.
+    $defaultServiceRoot = Join-Path $tempRoot "Default Service Install"
+    $defaultServiceScripts = Join-Path $defaultServiceRoot "scripts"
+    New-Item -ItemType Directory -Path $defaultServiceScripts -Force | Out-Null
+    $serviceInstallerScript = Join-Path $repoRoot "src_assets\windows\misc\service\install-service.ps1"
+    Copy-Item -LiteralPath $serviceInstallerScript -Destination (Join-Path $defaultServiceScripts "install-service.ps1")
+    $serviceProgramData = Join-Path $tempRoot "Default Service ProgramData"
+    $serviceLocalData = Join-Path $tempRoot "Default Service LocalData"
+    $serviceStateName = "LizardByte\Sunshine\service_start_type.txt"
+    $defaultProgramState = Join-Path $serviceProgramData $serviceStateName
+    $defaultLocalState = Join-Path $serviceLocalData $serviceStateName
+    New-Item -ItemType Directory -Path (Split-Path -Parent $defaultProgramState) -Force | Out-Null
+    New-Item -ItemType Directory -Path (Split-Path -Parent $defaultLocalState) -Force | Out-Null
+    [IO.File]::WriteAllText($defaultProgramState, "3")
+    [IO.File]::WriteAllText($defaultLocalState, "3")
+    $previousProgramData = $env:ProgramData
+    $previousLocalAppData = $env:LOCALAPPDATA
+    try {
+        $env:ProgramData = $serviceProgramData
+        $env:LOCALAPPDATA = $serviceLocalData
+        Invoke-PowerShellScript (Join-Path $defaultServiceScripts "install-service.ps1") @("-Finalize")
+    } finally {
+        $env:ProgramData = $previousProgramData
+        $env:LOCALAPPDATA = $previousLocalAppData
+    }
+    Assert-True (-not (Test-Path $defaultProgramState)) "Default-layout service finalization did not clean ProgramData state."
+    Assert-True (-not (Test-Path $defaultLocalState)) "Default-layout service finalization did not clean legacy LocalAppData state."
+
+    # A conflicting cover must remain at the legacy path and prevent unsafe path rewriting.
+    $conflictRoot = Join-Path $tempRoot "Conflict Install"
+    $conflictConfig = Join-Path $conflictRoot "config"
+    New-Item -ItemType Directory -Path (Join-Path $conflictRoot "covers") -Force | Out-Null
+    New-Item -ItemType Directory -Path (Join-Path $conflictConfig "covers") -Force | Out-Null
+    [IO.File]::WriteAllText((Join-Path $conflictRoot "apps.json"), '{"image":"./covers/conflict.png"}')
+    [IO.File]::WriteAllText((Join-Path $conflictRoot "covers\conflict.png"), "legacy")
+    [IO.File]::WriteAllText((Join-Path $conflictConfig "covers\conflict.png"), "current")
+    Invoke-PowerShellScript $migrationScript @("-InstallRoot", $conflictRoot)
+    Assert-True (Test-Path (Join-Path $conflictRoot "covers\conflict.png")) "Conflicting legacy cover was deleted."
+    Assert-True ((Get-Content (Join-Path $conflictConfig "apps.json") -Raw).Contains("./covers/conflict.png")) "Cover path changed despite an unresolved conflict."
+    Invoke-PowerShellScript $migrationScript @("-InstallRoot", $conflictRoot, "-Finalize")
+    Assert-True (Test-Path (Join-Path $conflictRoot "covers\conflict.png")) "Finalization deleted a conflicting legacy cover."
+
+    Write-Output "Windows installer script tests passed."
+} finally {
+    if ($registryKey) { $registryKey.Dispose() }
+    if (Test-Path -LiteralPath ("Registry::HKEY_CURRENT_USER\" + $registrySubKey)) {
+        Remove-Item -LiteralPath ("Registry::HKEY_CURRENT_USER\" + $registrySubKey) -Recurse -Force
+    }
+    if (Test-Path -LiteralPath $tempRoot) { Remove-Item -LiteralPath $tempRoot -Recurse -Force }
+}
