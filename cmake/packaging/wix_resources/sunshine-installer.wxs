@@ -17,6 +17,25 @@
                  Sequence="first"
                  Condition="FOUNDATION_INSTALL_ROOT AND NOT WIX_UPGRADE_DETECTED AND NOT Installed" />
 
+    <DirectoryRef Id="INSTALL_ROOT">
+      <Component Id="SunshineServiceUpgradeControl" Guid="*" Condition="NOT Installed">
+        <RegistryValue Root="HKLM"
+                       Key="Software\\LizardByte\\Sunshine"
+                       Name="service_upgrade_control"
+                       Type="integer"
+                       Value="1"
+                       KeyPath="yes" />
+        <ServiceControl Id="StopSunshineServiceBeforeInstall"
+                        Name="SunshineService"
+                        Stop="install"
+                        Wait="yes" />
+        <ServiceControl Id="StopLegacySunshineServiceBeforeInstall"
+                        Name="sunshinesvc"
+                        Stop="install"
+                        Wait="yes" />
+      </Component>
+    </DirectoryRef>
+
     <StandardDirectory Id="ProgramMenuFolder">
         <Component Id="ApplicationShortcutRoot" Guid="*">
             <Shortcut Id="ApplicationStartMenuShortcutRoot"
@@ -105,6 +124,7 @@
        <ComponentRef Id="DocumentationShortcut" />
        <ComponentRef Id="WebsiteShortcut" />
        <ComponentRef Id="SupportShortcut" />
+       <ComponentRef Id="SunshineServiceUpgradeControl" />
     </Feature>
   </Fragment>
 </Wix>
