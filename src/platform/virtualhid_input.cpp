@@ -1070,7 +1070,7 @@ namespace platf::virtualhid {
 #ifdef _WIN32
     if (context.zako_mouse) {
       if (context.zako_mouse->is_available()) {
-        context.zako_vscroll_accum += high_res_distance;
+        context.zako_vscroll_accum += std::clamp<std::int64_t>(high_res_distance, -120 * 127, 120 * 127);
         bool fallback = false;
         while (context.zako_vscroll_accum <= -120 || context.zako_vscroll_accum >= 120) {
           const auto notches = static_cast<std::int8_t>(std::clamp<std::int64_t>(context.zako_vscroll_accum / 120, -127, 127));
@@ -1101,7 +1101,7 @@ namespace platf::virtualhid {
 #ifdef _WIN32
     if (context.zako_mouse) {
       if (context.zako_mouse->is_available()) {
-        context.zako_hscroll_accum += high_res_distance;
+        context.zako_hscroll_accum += std::clamp<std::int64_t>(high_res_distance, -120 * 127, 120 * 127);
         bool fallback = false;
         while (context.zako_hscroll_accum <= -120 || context.zako_hscroll_accum >= 120) {
           const auto notches = static_cast<std::int8_t>(std::clamp<std::int64_t>(context.zako_hscroll_accum / 120, -127, 127));
