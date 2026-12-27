@@ -183,6 +183,7 @@ namespace platf {
         discard_captured_delta(int64_t &accumulated, int64_t captured) {
         accumulated -= captured;
       }
+
       void
         clear_pending_input_state(uint8_t &buttons, int64_t &accum_dx, int64_t &accum_dy, bool &accum_dirty) {
         buttons = 0;
