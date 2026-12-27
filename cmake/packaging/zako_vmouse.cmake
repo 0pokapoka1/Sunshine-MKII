@@ -66,16 +66,16 @@ sunshine_download_verified(
     "625abcdea9e84577d094ab65a8542c9977eb50f2371d216961af01cf4901f172"
 )
 
-set(_nefcon_extract "${CMAKE_BINARY_DIR}/__nefcon_extract")
+set(_nefcon_extract "${CMAKE_BINARY_DIR}/_nefcon_extract")
 file(REMOVE_RECURSE "${_nefcon_extract}")
 file(MAKE_DIRECTORY "${_nefcon_extract}")
 execute_process(
     COMMAND "${CMAKE_COMMAND}" -E tar xvf "${NEFCON_ZIP}"
     WORKING_DIRECTORY "${_nefcon_extract}"
-    RESULT_VARIABLE __nefcon_extract_result
-    ERROR_VARIABLE __nefcon_extract_error)
-if(NOT __nefcon_extract_result EQUAL 0)
-    message(FATAL_ERROR "Failed to extract pinned nefcon archive: ${__nefcon_extract_error}")
+    RESULT_VARIABLE _nefcon_extract_result
+    ERROR_VARIABLE _nefcon_extract_error)
+if(NOT _nefcon_extract_result EQUAL 0)
+    message(FATAL_ERROR "Failed to extract pinned nefcon archive: ${_nefcon_extract_error}")
 endif()
 if(NOT EXISTS "${_nefcon_extract}/x64/nefconw.exe")
     message(FATAL_ERROR "Pinned nefcon archive does not contain x64/nefconw.exe")
