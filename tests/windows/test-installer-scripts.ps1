@@ -176,6 +176,7 @@ try {
     # Required batch scripts must propagate child exit codes, including paths with spaces.
     function Write-LogMessage {
         param([string]$Message, [string]$Level, [string]$Color)
+        $null = $Message, $Level, $Color
     }
     $script:SetupFailures = [System.Collections.Generic.List[string]]::new()
     . $processScript
