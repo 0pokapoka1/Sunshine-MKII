@@ -78,7 +78,7 @@ try {
     Assert-True ($windowsPackaging.Contains('if(CMAKE_SYSTEM_PROCESSOR MATCHES "AMD64")') -and $windowsPackaging.Contains('include(${CMAKE_MODULE_PATH}/packaging/zako_vmouse.cmake)')) "Zako package is not restricted to AMD64."
     Assert-True ($vmouseInstall.Contains("DEVPKEY_Device_DriverVersion") -and $vmouseInstall.Contains("The bundled Virtual Mouse driver version is already active; skipping the reinstall.")) "Zako install does not verify and preserve an already-current device."
     $sameDriverSkipIndex = $vmouseInstall.IndexOf("The bundled Virtual Mouse driver version is already active; skipping the reinstall.")
-    $serviceStopIndex = $vmouseInstall.IndexOf("Stopping Sunshine service...")
+    $serviceStopIndex = $vmouseInstall.IndexOf("Stopping Sunshine services to release HID device handles...")
     Assert-True ($sameDriverSkipIndex -ge 0 -and $serviceStopIndex -gt $sameDriverSkipIndex) "An already-current Zako driver can be re-enumerated before the skip path."
     Assert-True ($vmouseUninstall.Contains("Retaining the Zako test-signing certificate")) "Full uninstall may remove a machine-wide certificate shared by other drivers."
     foreach ($serviceName in @("SunshineService", "sunshinesvc")) {
