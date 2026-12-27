@@ -197,14 +197,49 @@ function Invoke-ScriptIfExist {
         [string]$Emoji = "🔧"
     )
 
+    # Batch files are not native executables. Launch them through cmd.exe so
+    # stdout/stderr redirection works reliably under the elevated installer.
+    $commandLine = '"' + $ScriptPath + '"'
+    if ($Arguments) {
+        $commandLine += " $Arguments"
+    }
+    $commandArguments = '/d /s /c "' + $commandLine + '"'
+    $commandProcessor = Join-Path $env:SystemRoot "System32\cmd.exe"
+    if (-not (Test-Path -LiteralPath $commandProcessor -PathType Leaf)) {
+        throw "Windows command processor is missing: $commandProcessor"
+    }
+
     return Invoke-ExecutableIfExist `
-        -ExecutablePath $ScriptPath `
-        -Arguments $Arguments `
+        -ExecutablePath $commandProcessor `
+        -Arguments $commandArguments `
         -Description $Description `
         -Emoji $Emoji `
         -ExecutableName "Script" `
         -MissingTarget "script" `
         -FailureTarget $ScriptPath
+}
+
+# Execute a required setup script and collect failures for the installer exit code.
+function Invoke-RequiredScript {
+    param(
+        [Parameter(Mandatory=$true)][string]$ScriptPath,
+        [string]$Arguments = "",
+        [string]$Description = "",
+        [string]$Emoji = "🔧"
+    )
+
+    if (-not (Test-Path -LiteralPath $ScriptPath -PathType Leaf)) {
+        Write-LogMessage -Message "Required setup script is missing: $ScriptPath" -Level "Error"
+        $script:SetupFailures.Add("Missing required script: $ScriptPath")
+        throw "Required setup script is missing: $ScriptPath"
+    }
+
+    $result = Invoke-ScriptIfExist -ScriptPath $ScriptPath -Arguments $Arguments -Description $Description -Emoji $Emoji
+    if ($result -ne 0) {
+        $script:SetupFailures.Add("Setup script failed (exit code $result): $ScriptPath")
+        throw "Required setup script failed with exit code ${result}: $ScriptPath"
+    }
+    return $result
 }
 
 # Execute sunshine.exe with arguments if it exists.
