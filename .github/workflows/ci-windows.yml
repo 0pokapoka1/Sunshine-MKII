@@ -106,7 +106,6 @@ jobs:
           # dependencies
           dependencies=(
             "git"
-            "mingw-w64-${TOOLCHAIN}-boost"
             "mingw-w64-${TOOLCHAIN}-cmake"
             "mingw-w64-${TOOLCHAIN}-cppwinrt"
             "mingw-w64-${TOOLCHAIN}-curl-winssl"
@@ -129,8 +128,13 @@ jobs:
               "mingw-w64-${TOOLCHAIN}-nsis"
             )
           else
-            # ARM64 has no pinned GCC package set; retain the normal toolchain group.
-            dependencies+=( "mingw-w64-${TOOLCHAIN}-toolchain" )
+            # ARM64 has no pinned GCC package set; use the system Boost package and
+            # retain the normal toolchain group.
+            dependencies+=(
+              "mingw-w64-${TOOLCHAIN}-boost"
+              "mingw-w64-${TOOLCHAIN}-toolchain"
+            )
+          fi
           fi
 
           # do not modify below this line
