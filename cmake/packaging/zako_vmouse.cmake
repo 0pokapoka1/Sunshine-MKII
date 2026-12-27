@@ -40,28 +40,48 @@ function(sunshine_download_verified url destination sha256)
     message(FATAL_ERROR "Verified third-party download failed after 3 attempts: ${url}: ${download_message}")
 endfunction()
 
-sunshine_download_verified("https://github.com/${ZAKO_VMOUSE_REPO}/releases/download/${ZAKO_VMOUSE_VERSION}/ZakoVirtualMouse.inf" "${ZAKO_VMOUSE_DIR}/ZakoVirtualMouse.inf" "0c42096ad1321ac6bc1c8b398ac3f6c3df990b1d7c4cccd9da3c1ec2c54e7fbd")
-sunshine_download_verified("https://github.com/${ZAKO_VMOUSE_REPO}/releases/download/${ZAKO_VMOUSE_VERSION}/ZakoVirtualMouse.cat" "${ZAKO_VMOUSE_DIR}/ZakoVirtualMouse.cat" "9e2118bc24f3d4d4382197d81a02c0924e85c7546385c8d678a4b5c025d2543c")
-sunshine_download_verified("https://github.com/${ZAKO_VMOUSE_REPO}/releases/download/${ZAKO_VMOUSE_VERSION}/ZakoVirtualMouse.cer" "${ZAKO_VMOUSE_DIR}/ZakoVirtualMouse.cer" "5345f6ee35a9907c84e96e5f4575e8950a498513b35685f1811185f8b44868b7")
-sunshine_download_verified("https://github.com/${ZAKO_VMOUSE_REPO}/releases/download/${ZAKO_VMOUSE_VERSION}/ZakoVirtualMouse.dll" "${ZAKO_VMOUSE_DIR}/ZakoVirtualMouse.dll" "d85afe625e100e1d702737e153ad995a8cce21d5f264170d13781fb392e98ce4")
-sunshine_download_verified("https://github.com/nefarius/nefcon/releases/download/${NEFCON_VERSION}/nefcon_${NEFCON_VERSION}.zip" "${NEFCON_ZIP}" "625abcdea9e84577d094ab65a8542c9977eb50f2371d216961af01cf4901f172")
+sunshine_download_verified(
+    "https://github.com/${ZAKO_VMOUSE_REPO}/releases/download/${ZAKO_VMOUSE_VERSION}/ZakoVirtualMouse.inf"
+    "${ZAKO_VMOUSE_DIR}/ZakoVirtualMouse.inf"
+    "0c42096ad1321ac6bc1c8b398ac3f6c3df990b1d7c4cccd9da3c1ec2c54e7fbd"
+)
+sunshine_download_verified(
+    "https://github.com/${ZAKO_VMOUSE_REPO}/releases/download/${ZAKO_VMOUSE_VERSION}/ZakoVirtualMouse.cat"
+    "${ZAKO_VMOUSE_DIR}/ZakoVirtualMouse.cat"
+    "9e2118bc24f3d4d4382197d81a02c0924e85c7546385c8d678a4b5c025d2543c"
+)
+sunshine_download_verified(
+    "https://github.com/${ZAKO_VMOUSE_REPO}/releases/download/${ZAKO_VMOUSE_VERSION}/ZakoVirtualMouse.cer"
+    "${ZAKO_VMOUSE_DIR}/ZakoVirtualMouse.cer"
+    "5345f6ee35a9907c84e96e5f4575e8950a498513b35685f1811185f8b44868b7"
+)
+sunshine_download_verified(
+    "https://github.com/${ZAKO_VMOUSE_REPO}/releases/download/${ZAKO_VMOUSE_VERSION}/ZakoVirtualMouse.dll"
+    "${ZAKO_VMOUSE_DIR}/ZakoVirtualMouse.dll"
+    "d85afe625e100e1d702737e153ad995a8cce21d5f264170d13781fb392e98ce4"
+)
+sunshine_download_verified(
+    "https://github.com/nefarius/nefcon/releases/download/${NEFCON_VERSION}/nefcon_${NEFCON_VERSION}.zip"
+    "${NEFCON_ZIP}"
+    "625abcdea9e84577d094ab65a8542c9977eb50f2371d216961af01cf4901f172"
+)
 
-set(nefcon_extract "${CMAKE_BINARY_DIR}/_nefcon_extract")
-file(REMOVE_RECURSE "${nefcon_extract}")
-file(MAKE_DIRECTORY "${nefcon_extract}")
+set(_nefcon_extract "${CMAKE_BINARY_DIR}/__nefcon_extract")
+file(REMOVE_RECURSE "${_nefcon_extract}")
+file(MAKE_DIRECTORY "${_nefcon_extract}")
 execute_process(
     COMMAND "${CMAKE_COMMAND}" -E tar xvf "${NEFCON_ZIP}"
-    WORKING_DIRECTORY "${nefcon_extract}"
-    RESULT_VARIABLE nefcon_extract_result
-    ERROR_VARIABLE nefcon_extract_error)
-if(NOT nefcon_extract_result EQUAL 0)
-    message(FATAL_ERROR "Failed to extract pinned nefcon archive: ${nefcon_extract_error}")
+    WORKING_DIRECTORY "${_nefcon_extract}"
+    RESULT_VARIABLE __nefcon_extract_result
+    ERROR_VARIABLE __nefcon_extract_error)
+if(NOT __nefcon_extract_result EQUAL 0)
+    message(FATAL_ERROR "Failed to extract pinned nefcon archive: ${__nefcon_extract_error}")
 endif()
-if(NOT EXISTS "${nefcon_extract}/x64/nefconw.exe")
+if(NOT EXISTS "${_nefcon_extract}/x64/nefconw.exe")
     message(FATAL_ERROR "Pinned nefcon archive does not contain x64/nefconw.exe")
 endif()
-configure_file("${nefcon_extract}/x64/nefconw.exe" "${NEFCON_EXE}" COPYONLY)
-file(REMOVE_RECURSE "${nefcon_extract}")
+configure_file("${_nefcon_extract}/x64/nefconw.exe" "${NEFCON_EXE}" COPYONLY)
+file(REMOVE_RECURSE "${_nefcon_extract}")
 
 install(FILES
     "${CMAKE_SOURCE_DIR}/src_assets/windows/misc/vmouse/install-vmouse.bat"
