@@ -9,7 +9,9 @@ set(NEFCON_DIR "${CMAKE_BINARY_DIR}/_nefcon")
 set(NEFCON_EXE "${NEFCON_DIR}/nefconw.exe")
 file(MAKE_DIRECTORY "${ZAKO_VMOUSE_DIR}" "${NEFCON_DIR}")
 
-# Download a pinned third-party asset, verify its SHA-256, and retry transient failures.
+#[[
+Download a pinned third-party asset, verify its SHA-256, and retry transient failures.
+]]
 function(sunshine_download_verified url destination sha256)
     if(EXISTS "${destination}")
         file(SHA256 "${destination}" cached_hash)
