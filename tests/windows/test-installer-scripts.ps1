@@ -78,6 +78,7 @@ try {
         Assert-True ($action.GetAttribute("ExeCommand").Length -le 255) "WiX service-path custom action exceeds the MSI CustomAction Target length limit."
     }
     Assert-True ($wixInstaller.Contains('RejectFoundationInstallPathChange') -and $wixInstaller.Contains('Before="StopServices"') -and $wixInstaller.Contains('INSTALL_ROOT &lt;&gt; FOUNDATION_INSTALL_ROOT')) "WiX MSI does not reject a different install path before stopping services or changing files."
+    Assert-True ($wixInstaller.Contains('NOT FOUNDATION_INSTALL_ROOT AND FOUNDATION_INSTALL_ROOT_32 AND NOT FOUNDATION_SUNSHINE_SERVICE') -and $wixInstaller.Contains('INSTALL_ROOT &lt;&gt; FOUNDATION_INSTALL_ROOT_32')) "WiX MSI does not guard the 32-bit Foundation install-directory fallback."
     $windowsPackaging = Get-Content -LiteralPath (Join-Path $repoRoot "cmake\packaging\windows.cmake") -Raw
     $vmouseInstall = Get-Content -LiteralPath (Join-Path $repoRoot "src_assets\windows\misc\vmouse\install-vmouse.bat") -Raw
     $vmouseUninstall = Get-Content -LiteralPath (Join-Path $repoRoot "src_assets\windows\misc\vmouse\uninstall-vmouse.bat") -Raw
