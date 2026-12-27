@@ -548,9 +548,9 @@ jobs:
             exit $process.ExitCode
           }
 
-      - name: Test release-to-PR installs and overlapping setup
+      - name: Test release-to-PR and Foundation migration installs
         if: github.event_name == 'pull_request'
-        timeout-minutes: 10
+        timeout-minutes: 15
         shell: pwsh
         run: ./tests/scripts/test_windows_installer.ps1
 
