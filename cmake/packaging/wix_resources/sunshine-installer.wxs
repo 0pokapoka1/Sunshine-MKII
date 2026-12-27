@@ -13,6 +13,22 @@
         <DirectorySearch Id="VerifyFoundationInstallRoot" Path="[FOUNDATION_INSTALL_ROOT]" />
       </RegistrySearch>
     </Property>
+    <Property Id="FOUNDATION_SUNSHINE_SERVICE">
+      <RegistrySearch Id="SearchFoundationSunshineService"
+                      Root="HKLM"
+                      Key="SYSTEM\\CurrentControlSet\\Services\\SunshineService"
+                      Name="ImagePath"
+                      Type="raw"
+                      Bitness="always64" />
+    </Property>
+    <Property Id="FOUNDATION_LEGACY_SERVICE">
+      <RegistrySearch Id="SearchFoundationLegacyService"
+                      Root="HKLM"
+                      Key="SYSTEM\\CurrentControlSet\\Services\\sunshinesvc"
+                      Name="ImagePath"
+                      Type="raw"
+                      Bitness="always64" />
+    </Property>
     <util:CloseApplication Id="CloseFoundationSunshineGui"
                              Target="sunshine-gui.exe"
                              CloseMessage="yes"
@@ -37,26 +53,42 @@
                  Condition="FOUNDATION_INSTALL_ROOT AND NOT WIX_UPGRADE_DETECTED AND NOT Installed" />
 
     <DirectoryRef Id="INSTALL_ROOT">
-      <Component Id="SunshineServiceUpgradeControl" Guid="*" Condition="FOUNDATION_INSTALL_ROOT AND INSTALL_ROOT = FOUNDATION_INSTALL_ROOT AND NOT WIX_UPGRADE_DETECTED AND NOT Installed">
+      <Component Id="FoundationSunshineServiceControl" Guid="*" Condition="FOUNDATION_INSTALL_ROOT AND INSTALL_ROOT = FOUNDATION_INSTALL_ROOT AND NOT WIX_UPGRADE_DETECTED AND NOT Installed AND FOUNDATION_SUNSHINE_SERVICE">
         <RegistryValue Root="HKLM"
-                       Key="Software\LizardByte\Sunshine"
-                       Name="service_upgrade_control"
+                       Key="Software\\LizardByte\\Sunshine"
+                       Name="foundation_service_control_current"
+                       Type="integer"
+                       Value="1"
+                       KeyPath="yes" />
+        <ServiceControl Id="StopSunshineServiceBeforeInstall"
+                        Name="SunshineService"
+                        Stop="install"
+                        Wait="yes" />
+      </Component>
+      <Component Id="FoundationLegacyServiceControl" Guid="*" Condition="FOUNDATION_INSTALL_ROOT AND INSTALL_ROOT = FOUNDATION_INSTALL_ROOT AND NOT WIX_UPGRADE_DETECTED AND NOT Installed AND FOUNDATION_LEGACY_SERVICE">
+        <RegistryValue Root="HKLM"
+                       Key="Software\\LizardByte\\Sunshine"
+                       Name="foundation_service_control_legacy"
+                       Type="integer"
+                       Value="1"
+                       KeyPath="yes" />
+        <ServiceControl Id="StopLegacySunshineServiceBeforeInstall"
+                        Name="sunshinesvc"
+                        Stop="install"
+                        Wait="yes" />
+      </Component>
+      <Component Id="FoundationUninstallCleanup" Guid="*" Condition="FOUNDATION_INSTALL_ROOT AND INSTALL_ROOT = FOUNDATION_INSTALL_ROOT AND NOT WIX_UPGRADE_DETECTED AND NOT Installed">
+        <RegistryValue Root="HKLM"
+                       Key="Software\\LizardByte\\Sunshine"
+                       Name="foundation_uninstall_cleanup"
                        Type="integer"
                        Value="1"
                        KeyPath="yes" />
         <RemoveFile Id="RemoveFoundationUninstaller" Name="Uninstall.exe" On="install" />
         <RemoveRegistryKey Id="RemoveFoundationUninstallEntry"
                            Root="HKLM"
-                           Key="Software\Microsoft\Windows\CurrentVersion\Uninstall\Sunshine"
+                           Key="Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Sunshine"
                            Action="removeOnInstall" />
-        <ServiceControl Id="StopSunshineServiceBeforeInstall"
-                        Name="SunshineService"
-                        Stop="install"
-                        Wait="yes" />
-        <ServiceControl Id="StopLegacySunshineServiceBeforeInstall"
-                        Name="sunshinesvc"
-                        Stop="install"
-                        Wait="yes" />
       </Component>
     </DirectoryRef>
 
@@ -154,7 +186,9 @@
        <ComponentRef Id="DocumentationShortcut" />
        <ComponentRef Id="WebsiteShortcut" />
        <ComponentRef Id="SupportShortcut" />
-       <ComponentRef Id="SunshineServiceUpgradeControl" />
+       <ComponentRef Id="FoundationSunshineServiceControl" />
+       <ComponentRef Id="FoundationLegacyServiceControl" />
+       <ComponentRef Id="FoundationUninstallCleanup" />
     </Feature>
   </Fragment>
 </Wix>
