@@ -115,8 +115,11 @@ if(NOT Boost_FOUND)
             "${Boost_SOURCE_DIR}/libs/*/include")
     foreach(include_dir IN LISTS BOOST_PUBLIC_INCLUDE_DIRS)
         if(IS_DIRECTORY "${include_dir}")
+            # Resource compiler commands (windres) have a strict command-line
+            # length limit. These public headers are consumed by C++ targets;
+            # do not pass the full Boost module graph to RC compilation.
             list(APPEND Boost_INCLUDE_DIRS
-                    "$<BUILD_INTERFACE:${include_dir}>")
+                    "$<$<COMPILE_LANGUAGE:CXX>:${include_dir}>")
         endif()
     endforeach()
     include_directories(SYSTEM ${Boost_INCLUDE_DIRS})
