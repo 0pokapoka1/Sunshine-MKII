@@ -60,8 +60,14 @@ try {
     $vmouseUninstall = Get-Content -LiteralPath (Join-Path $repoRoot "src_assets\windows\misc\vmouse\uninstall-vmouse.bat") -Raw
     $serviceInstallWrapper = Get-Content -LiteralPath (Join-Path $repoRoot "src_assets\windows\misc\service\install-service.bat") -Raw
     $serviceUninstallWrapper = Get-Content -LiteralPath (Join-Path $repoRoot "src_assets\windows\misc\service\uninstall-service.bat") -Raw
+    $migrationWrapper = Get-Content -LiteralPath (Join-Path $repoRoot "src_assets\windows\misc\migration\migrate-config.bat") -Raw
+    $pathWrapper = Get-Content -LiteralPath (Join-Path $repoRoot "src_assets\windows\misc\path\update-path.bat") -Raw
+    $firewallCleanupWrapper = Get-Content -LiteralPath (Join-Path $repoRoot "src_assets\windows\misc\firewall\delete-firewall-rule.bat") -Raw
     Assert-True ($serviceInstallWrapper.Contains("install-service.ps1") -and $serviceInstallWrapper.Contains("-Finalize")) "Service install wrapper does not delegate install and finalize operations to the transactional PowerShell script."
     Assert-True ($serviceUninstallWrapper.Contains("uninstall-service.ps1")) "Service uninstall wrapper does not delegate to the transactional PowerShell script."
+    Assert-True ($migrationWrapper.Contains("migrate-config.ps1") -and $migrationWrapper.Contains("-Finalize")) "Configuration migration wrapper does not delegate prepare/finalize operations to PowerShell."
+    Assert-True ($pathWrapper.Contains("update-path.ps1") -and $pathWrapper.Contains("-Action")) "PATH wrapper does not delegate add/remove operations to PowerShell."
+    Assert-True ($firewallCleanupWrapper.Contains("delete-firewall-rule.ps1")) "Firewall cleanup wrapper does not delegate to PowerShell."
     Assert-True ($nsisPackaging.Contains("vmouse_uninstall_upgrade:") -and $nsisPackaging.Contains("-PreserveVmouseDriver")) "NSIS upgrade does not preserve the Zako driver."
     Assert-True ($nsisPackaging.Contains("vmouse_uninstall_full:")) "NSIS full-uninstall path is missing."
     Assert-True ($wixInstaller.Contains('Id="CA_SunshineUninstallUpgrade"') -and $wixInstaller.Contains("-PreserveVmouseDriver")) "WiX major upgrade does not preserve the Zako driver."
