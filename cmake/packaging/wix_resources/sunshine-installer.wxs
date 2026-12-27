@@ -130,8 +130,7 @@
         <RemoveRegistryValue Id="RemoveFoundationInstallDirValue"
                              Root="HKLM"
                              Key="SOFTWARE\AlkaidLab\Sunshine"
-                             Name="InstallDir"
-                             Action="removeOnInstall" />
+                             Name="InstallDir" />
       </Component>
       <Component Id="FoundationInnoUninstallRegistryCleanup" Guid="*" Condition="FOUNDATION_INNO_UNINSTALL AND (FOUNDATION_INSTALL_ROOT OR FOUNDATION_INSTALL_ROOT_32 OR FOUNDATION_SUNSHINE_SERVICE OR FOUNDATION_LEGACY_SERVICE) AND NOT WIX_UPGRADE_DETECTED AND NOT Installed">
         <RegistryValue Root="HKLM"
