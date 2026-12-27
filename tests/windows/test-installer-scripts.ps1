@@ -58,6 +58,7 @@ try {
     Assert-True ($windowsCi.Contains('-DSUNSHINE_DEFAULT_UPDATE_COMMAND=')) "Windows builds do not disable the upstream-only installer command."
     Assert-True ($windowsCi.Contains('if [[ "${MATRIX_MSYSTEM}" == "ucrt64" ]]') -and $windowsCi.Contains('mingw-w64-${TOOLCHAIN}-libatomic')) "UCRT64 Windows CI does not install the MinGW atomic linker library."
     Assert-True ($wixInstaller.Contains('<SetProperty Id="REINSTALLMODE"') -and $wixInstaller.Contains('Value="amus"') -and $wixInstaller.Contains('Condition="WIX_UPGRADE_DETECTED AND NOT Installed"')) "WiX major upgrades no longer preserve the upstream reinstall mode."
+    Assert-True ($wixInstaller.Contains('Id="FOUNDATION_INSTALL_ROOT"') -and $wixInstaller.Contains('SOFTWARE\AlkaidLab\Sunshine') -and $wixInstaller.Contains('Name="InstallDir"') -and $wixInstaller.Contains('Id="INSTALL_ROOT"') -and $wixInstaller.Contains('Sequence="first"') -and $wixInstaller.Contains('NOT WIX_UPGRADE_DETECTED')) "WiX MSI does not reuse the existing Foundation Sunshine install directory on first migration."
     $windowsPackaging = Get-Content -LiteralPath (Join-Path $repoRoot "cmake\packaging\windows.cmake") -Raw
     $vmouseInstall = Get-Content -LiteralPath (Join-Path $repoRoot "src_assets\windows\misc\vmouse\install-vmouse.bat") -Raw
     $vmouseUninstall = Get-Content -LiteralPath (Join-Path $repoRoot "src_assets\windows\misc\vmouse\uninstall-vmouse.bat") -Raw
