@@ -204,6 +204,7 @@ Describe "Invoke-ExecutableIfExist" {
 
 Describe "Executable wrappers" {
     BeforeEach {
+        Mock Test-Path { $true }
         Mock Invoke-ExecutableIfExist { 0 }
     }
 
@@ -216,8 +217,8 @@ Describe "Executable wrappers" {
 
         $result | Should -Be 0
         Should -Invoke -CommandName Invoke-ExecutableIfExist -Times 1 -Exactly -Scope It -ParameterFilter {
-            $ExecutablePath -eq "setup.bat" -and
-                $Arguments -eq "install" -and
+            $ExecutablePath -eq (Join-Path $env:SystemRoot "System32\\cmd.exe") -and
+                $Arguments -eq '/d /s /c ""setup.bat" install"' -and
                 $Description -eq "Installing" -and
                 $Emoji -eq "*" -and
                 $ExecutableName -eq "Script" -and
