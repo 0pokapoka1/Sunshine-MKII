@@ -1,3 +1,8 @@
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute(
+    "PSUseShouldProcessForStateChangingFunctions",
+    "",
+    Justification = "This elevated installer performs service replacement as a verified transaction; WhatIf would leave the service and rollback state inconsistent."
+)]
 param(
     [string]$InstallRoot,
     [switch]$Finalize
