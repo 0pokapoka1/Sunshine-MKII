@@ -13,7 +13,7 @@
         <DirectorySearch Id="VerifyFoundationInstallRoot" Path="[FOUNDATION_INSTALL_ROOT]" />
       </RegistrySearch>
     </Property>
-    <Property Id="FOUNDATION_SUNSHINE_SERVICE">
+    <Property Id="FOUNDATION_SUNSHINE_SERVICE" Secure="yes">
       <RegistrySearch Id="SearchFoundationSunshineService"
                       Root="HKLM"
                       Key="SYSTEM\CurrentControlSet\Services\SunshineService"
@@ -21,7 +21,7 @@
                       Type="raw"
                       Bitness="always64" />
     </Property>
-    <Property Id="FOUNDATION_LEGACY_SERVICE">
+    <Property Id="FOUNDATION_LEGACY_SERVICE" Secure="yes">
       <RegistrySearch Id="SearchFoundationLegacyService"
                       Root="HKLM"
                       Key="SYSTEM\CurrentControlSet\Services\sunshinesvc"
