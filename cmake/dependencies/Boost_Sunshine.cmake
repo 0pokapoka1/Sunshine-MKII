@@ -25,6 +25,7 @@ if(WIN32)
             predef
             preprocessor
             scope
+            smart_ptr
             thread
             uuid
             winapi
