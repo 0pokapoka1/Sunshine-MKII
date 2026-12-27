@@ -320,7 +320,7 @@ namespace platf {
                 {
                   // move() only takes state_mutex. Recheck while holding it so a
                   // newly queued delta is never discarded by a concurrent liveness probe.
-                  std::lock_guard<std::mutex> state_lk(state_mutex);
+                  std::unique_lock<std::mutex> state_lk(state_mutex);
                   if (accum_dirty) {
                     continue;
                   }
@@ -329,6 +329,9 @@ namespace platf {
                   if (now - last_reopen_attempt >= REOPEN_RETRY_INTERVAL) {
                     last_reopen_attempt = now;
                     if (hDevice == INVALID_HANDLE_VALUE) {
+                      // Do not block move() while SetupDi enumerates devices; unavailable
+                      // input must reach the existing fallback path immediately.
+                      state_lk.unlock();
                       if (open()) {
                         VMOUSE_LOG(info) << "vmouse: Re-acquired virtual mouse device after disconnect (proactive)"sv;
                       }
