@@ -9,34 +9,35 @@ set(NEFCON_DIR "${CMAKE_BINARY_DIR}/_nefcon")
 set(NEFCON_EXE "${NEFCON_DIR}/nefconw.exe")
 file(MAKE_DIRECTORY "${ZAKO_VMOUSE_DIR}" "${NEFCON_DIR}")
 
+# Download a pinned third-party asset, verify its SHA-256, and retry transient failures.
 function(sunshine_download_verified url destination sha256)
     if(EXISTS "${destination}")
-        file(SHA256 "${destination}" _cached_hash)
-        if(_cached_hash STREQUAL "${sha256}")
+        file(SHA256 "${destination}" cached_hash)
+        if(cached_hash STREQUAL "${sha256}")
             return()
         endif()
         file(REMOVE "${destination}")
     endif()
 
-    set(_attempt 0)
-    while(_attempt LESS 3)
-        math(EXPR _attempt "${_attempt} + 1")
-        file(DOWNLOAD "${url}" "${destination}" STATUS _download_status
+    set(attempt 0)
+    while(attempt LESS 3)
+        math(EXPR attempt "${attempt} + 1")
+        file(DOWNLOAD "${url}" "${destination}" STATUS download_status
              EXPECTED_HASH "SHA256=${sha256}" TLS_VERIFY ON
              TIMEOUT 90 INACTIVITY_TIMEOUT 15)
-        list(GET _download_status 0 _download_code)
-        if(_download_code EQUAL 0)
+        list(GET download_status 0 download_code)
+        if(download_code EQUAL 0)
             return()
         endif()
 
-        list(GET _download_status 1 _download_message)
+        list(GET download_status 1 download_message)
         file(REMOVE "${destination}")
-        if(_attempt LESS 3)
-            message(WARNING "Verified download attempt ${_attempt}/3 failed: ${url}: ${_download_message}; retrying")
+        if(attempt LESS 3)
+            message(WARNING "Verified download attempt ${attempt}/3 failed: ${url}: ${download_message}; retrying")
         endif()
     endwhile()
 
-    message(FATAL_ERROR "Verified third-party download failed after 3 attempts: ${url}: ${_download_message}")
+    message(FATAL_ERROR "Verified third-party download failed after 3 attempts: ${url}: ${download_message}")
 endfunction()
 
 sunshine_download_verified("https://github.com/${ZAKO_VMOUSE_REPO}/releases/download/${ZAKO_VMOUSE_VERSION}/ZakoVirtualMouse.inf" "${ZAKO_VMOUSE_DIR}/ZakoVirtualMouse.inf" "0c42096ad1321ac6bc1c8b398ac3f6c3df990b1d7c4cccd9da3c1ec2c54e7fbd")
@@ -45,14 +46,22 @@ sunshine_download_verified("https://github.com/${ZAKO_VMOUSE_REPO}/releases/down
 sunshine_download_verified("https://github.com/${ZAKO_VMOUSE_REPO}/releases/download/${ZAKO_VMOUSE_VERSION}/ZakoVirtualMouse.dll" "${ZAKO_VMOUSE_DIR}/ZakoVirtualMouse.dll" "d85afe625e100e1d702737e153ad995a8cce21d5f264170d13781fb392e98ce4")
 sunshine_download_verified("https://github.com/nefarius/nefcon/releases/download/${NEFCON_VERSION}/nefcon_${NEFCON_VERSION}.zip" "${NEFCON_ZIP}" "625abcdea9e84577d094ab65a8542c9977eb50f2371d216961af01cf4901f172")
 
-set(_nefcon_extract "${CMAKE_BINARY_DIR}/_nefcon_extract")
-file(REMOVE_RECURSE "${_nefcon_extract}")
-file(ARCHIVE_EXTRACT INPUT "${NEFCON_ZIP}" DESTINATION "${_nefcon_extract}")
-if(NOT EXISTS "${_nefcon_extract}/x64/nefconw.exe")
+set(nefcon_extract "${CMAKE_BINARY_DIR}/_nefcon_extract")
+file(REMOVE_RECURSE "${nefcon_extract}")
+file(MAKE_DIRECTORY "${nefcon_extract}")
+execute_process(
+    COMMAND "${CMAKE_COMMAND}" -E tar xvf "${NEFCON_ZIP}"
+    WORKING_DIRECTORY "${nefcon_extract}"
+    RESULT_VARIABLE nefcon_extract_result
+    ERROR_VARIABLE nefcon_extract_error)
+if(NOT nefcon_extract_result EQUAL 0)
+    message(FATAL_ERROR "Failed to extract pinned nefcon archive: ${nefcon_extract_error}")
+endif()
+if(NOT EXISTS "${nefcon_extract}/x64/nefconw.exe")
     message(FATAL_ERROR "Pinned nefcon archive does not contain x64/nefconw.exe")
 endif()
-configure_file("${_nefcon_extract}/x64/nefconw.exe" "${NEFCON_EXE}" COPYONLY)
-file(REMOVE_RECURSE "${_nefcon_extract}")
+configure_file("${nefcon_extract}/x64/nefconw.exe" "${NEFCON_EXE}" COPYONLY)
+file(REMOVE_RECURSE "${nefcon_extract}")
 
 install(FILES
     "${CMAKE_SOURCE_DIR}/src_assets/windows/misc/vmouse/install-vmouse.bat"
