@@ -513,24 +513,7 @@ if ($Action -eq "install") {
     $totalSteps = 5
     $currentStep = 0
 
-    # 1. Delete firewall rules
-    $currentStep++
-    Write-Progress `
-        -Activity "Uninstalling Sunshine" `
-        -Status "Removing firewall rules" `
-        -PercentComplete (($currentStep / $totalSteps) * 100)
-    $deleteFirewallScript = Join-Path $RootDir "scripts\delete-firewall-rule.bat"
-    if (Test-Path -LiteralPath $deleteFirewallScript -PathType Leaf) {
-        Invoke-RequiredScript `
-            -ScriptPath $deleteFirewallScript `
-            -Description "Removing firewall rules" `
-            -Emoji "🛡️"
-    } else {
-        Write-LogMessage -Message "Firewall component is not installed; skipping firewall cleanup." -Level "Information"
-    }
-    Write-Information ""
-
-    # 2. Remove the Zako Virtual Mouse device and package only on a full uninstall.
+    # 1. Remove the Zako Virtual Mouse device and package only on a full uninstall.
     $currentStep++
     Write-Progress `
         -Activity "Uninstalling Sunshine" `
@@ -553,6 +536,23 @@ if ($Action -eq "install") {
             Write-Progress -Activity "Uninstalling Sunshine" -Completed
             exit 1
         }
+    }
+    Write-Information ""
+
+    # 2. Delete firewall rules
+    $currentStep++
+    Write-Progress `
+        -Activity "Uninstalling Sunshine" `
+        -Status "Removing firewall rules" `
+        -PercentComplete (($currentStep / $totalSteps) * 100)
+    $deleteFirewallScript = Join-Path $RootDir "scripts\delete-firewall-rule.bat"
+    if (Test-Path -LiteralPath $deleteFirewallScript -PathType Leaf) {
+        Invoke-RequiredScript `
+            -ScriptPath $deleteFirewallScript `
+            -Description "Removing firewall rules" `
+            -Emoji "🛡️"
+    } else {
+        Write-LogMessage -Message "Firewall component is not installed; skipping firewall cleanup." -Level "Information"
     }
     Write-Information ""
 
