@@ -1,6 +1,22 @@
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
      xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
   <Fragment>
+    <!-- Preserve Foundation Sunshine's existing install root on the first migration.
+         Later MSI major upgrades continue using CPack's existing InstallLocation search. -->
+    <Property Id="FOUNDATION_INSTALL_ROOT" Secure="yes">
+      <RegistrySearch Id="SearchFoundationInstallDir"
+                      Root="HKLM"
+                      Key="SOFTWARE\AlkaidLab\Sunshine"
+                      Name="InstallDir"
+                      Type="raw"
+                      Bitness="always64" />
+    </Property>
+    <SetProperty Id="INSTALL_ROOT"
+                 Value="[FOUNDATION_INSTALL_ROOT]"
+                 Before="CostInitialize"
+                 Sequence="first"
+                 Condition="FOUNDATION_INSTALL_ROOT AND NOT WIX_UPGRADE_DETECTED AND NOT Installed" />
+
     <StandardDirectory Id="ProgramMenuFolder">
         <Component Id="ApplicationShortcutRoot" Guid="*">
             <Shortcut Id="ApplicationStartMenuShortcutRoot"
