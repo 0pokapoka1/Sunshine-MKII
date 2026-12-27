@@ -91,6 +91,20 @@ if(NOT Boost_FOUND)
     set(Boost_INCLUDE_DIRS  # cmake-lint: disable=C0103
             "$<BUILD_INTERFACE:${Boost_SOURCE_DIR}/libs/headers/include>")
 
+    # FetchContent's aggregate headers target does not expose every component's
+    # public include directory to independent object targets (for example the
+    # NVENC SDK object libraries which include src/logging.h). Add the component
+    # include roots at the top-level directory so all Sunshine targets see the
+    # same headers regardless of whether Boost came from a system package or
+    # this source fallback.
+    foreach(component IN LISTS BOOST_COMPONENTS)
+        if(EXISTS "${Boost_SOURCE_DIR}/libs/${component}/include")
+            list(APPEND Boost_INCLUDE_DIRS
+                    "$<BUILD_INTERFACE:${Boost_SOURCE_DIR}/libs/${component}/include>")
+        endif()
+    endforeach()
+    include_directories(SYSTEM ${Boost_INCLUDE_DIRS})
+
     if(WIN32)
         # Windows build is failing to create .h file in this directory
         file(MAKE_DIRECTORY ${Boost_BINARY_DIR}/libs/log/src/windows)
