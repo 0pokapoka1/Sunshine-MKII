@@ -47,7 +47,7 @@
         <RemoveFile Id="RemoveFoundationUninstaller" Name="Uninstall.exe" On="install" />
         <RemoveRegistryKey Id="RemoveFoundationUninstallEntry"
                            Root="HKLM"
-                           Key="Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Sunshine"
+                           Key="Software\Microsoft\Windows\CurrentVersion\Uninstall\Sunshine"
                            Action="removeOnInstall" />
         <ServiceControl Id="StopSunshineServiceBeforeInstall"
                         Name="SunshineService"
