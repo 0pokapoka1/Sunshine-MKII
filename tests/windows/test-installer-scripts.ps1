@@ -96,6 +96,15 @@ try {
         $serviceRemovalIndex = $setupScript.IndexOf('# 3. Uninstall service', $zakoFailureIndex)
     }
     Assert-True ($zakoFailureIndex -ge 0 -and $zakoAbortIndex -gt $zakoFailureIndex -and $serviceRemovalIndex -gt $zakoAbortIndex) "Failed Zako cleanup does not abort before Sunshine service removal."
+    $firewallRemovalIndex = $setupScript.IndexOf("# 2. Delete firewall rules")
+    Assert-True ($zakoFailureIndex -ge 0 -and $zakoAbortIndex -gt $zakoFailureIndex -and $firewallRemovalIndex -gt $zakoAbortIndex -and $serviceRemovalIndex -gt $firewallRemovalIndex) "Failed Zako cleanup must abort before firewall, service, NVIDIA, or PATH cleanup."
+    # Service migration must retain the legacy registration until the new service is verified.
+    $serviceInstallScript = Get-Content -LiteralPath (Join-Path $repoRoot "src_assets\windows\misc\service\install-service.ps1") -Raw
+    $legacyStopIndex = $serviceInstallScript.IndexOf('Stop-ServiceOnly -Name $legacyName')
+    $newServiceVerifyIndex = $serviceInstallScript.IndexOf('if (-not [string]::Equals($configuration.BinaryPath, $serviceBin')
+    $legacyDeleteIndex = $serviceInstallScript.IndexOf('Stop-AndRemoveService -Name $legacyName')
+    $legacyRollbackIndex = $serviceInstallScript.IndexOf('If the replacement failed before commit')
+    Assert-True ($legacyStopIndex -ge 0 -and $newServiceVerifyIndex -gt $legacyStopIndex -and $legacyDeleteIndex -gt $newServiceVerifyIndex -and $legacyRollbackIndex -gt $legacyDeleteIndex) "Legacy service must be stopped first, retained through replacement verification, and recoverable on failure."
     # PATH updater: exact-token matching, idempotence, removal, and registry type preservation.
     $pathInstallRoot = Join-Path $tempRoot "Sunshine Install"
     New-Item -ItemType Directory -Path $pathInstallRoot -Force | Out-Null
