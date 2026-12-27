@@ -72,7 +72,7 @@ try {
     Assert-True ($firewallCleanupWrapper.Contains("delete-firewall-rule.ps1")) "Firewall cleanup wrapper does not delegate to PowerShell."
     Assert-True ($nsisPackaging.Contains("vmouse_uninstall_upgrade:") -and $nsisPackaging.Contains("-PreserveVmouseDriver")) "NSIS upgrade does not preserve the Zako driver."
     Assert-True ($nsisPackaging.Contains("vmouse_uninstall_full:")) "NSIS full-uninstall path is missing."
-    Assert-True ($nsisPackaging.Contains("StrCpy $R5 0") -and $nsisPackaging.Contains("StrCpy $R5 1") -and $nsisPackaging.Contains("StrCmp $R5 1 vmouse_uninstall_skip_config_prompt")) "NSIS upgrade does not reliably skip the destructive config-removal prompt."
+    Assert-True ($nsisPackaging.Contains('StrCpy $R5 0') -and $nsisPackaging.Contains('StrCpy $R5 1') -and $nsisPackaging.Contains('StrCmp $R5 1 vmouse_uninstall_skip_config_prompt')) "NSIS upgrade does not reliably skip the destructive config-removal prompt."
     Assert-True ($nsisPackaging.Contains("vmouse_uninstall_skip_config_prompt:") -and $nsisPackaging.Contains("Major upgrades must retain config, credentials, covers, and pairing data.")) "NSIS upgrade config-preservation branch is missing."
     Assert-True ($wixInstaller.Contains('Id="CA_SunshineUninstallUpgrade"') -and $wixInstaller.Contains("-PreserveVmouseDriver")) "WiX major upgrade does not preserve the Zako driver."
     Assert-True ($wixInstaller.Contains('Id="CA_SunshineUninstall"') -and $wixInstaller.Contains('Before="RemoveFiles"')) "WiX full-uninstall cleanup is not scheduled before file removal."
