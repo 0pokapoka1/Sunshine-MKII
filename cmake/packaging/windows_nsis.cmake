@@ -10,6 +10,31 @@ else()
     set(NSIS_LOGSET_COMMAND "")
 endif()
 
+# Reuse Foundation Sunshine's existing install directory for an in-place migration.
+# The old Foundation uninstaller is invoked silently by CPack before the new
+# installer runs; its /SD IDNO choice retains the existing install tree and
+# its legacy tools/vmouse payload. Read the path it recorded before the
+# directory page so configuration and the active Zako device can be migrated.
+set(CPACK_NSIS_INSTALLER_MUI_ICON_CODE "
+!define MUI_PAGE_CUSTOMFUNCTION_PRE PreDirectoryPage
+Function PreDirectoryPage
+    StrCmp $IS_DEFAULT_INSTALLDIR '1' 0 SkipFoundationPathRead
+    Push $0
+    SetRegView 64
+    ReadRegStr $0 HKLM 'SOFTWARE\\AlkaidLab\\Sunshine' 'InstallDir'
+    StrCmp $0 '' DoneFoundationPathRead 0
+    IfFileExists '$0\\*.*' SetFoundationInstallPath DoneFoundationPathRead
+
+    SetFoundationInstallPath:
+    StrCpy $INSTDIR $0
+    StrCpy $IS_DEFAULT_INSTALLDIR '0'
+
+    DoneFoundationPathRead:
+    Pop $0
+    SkipFoundationPathRead:
+FunctionEnd
+")
+
 # Extra install commands
 # Runs the main setup script which handles all installation tasks
 SET(CPACK_NSIS_EXTRA_INSTALL_COMMANDS
