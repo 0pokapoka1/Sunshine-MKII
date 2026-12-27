@@ -54,6 +54,10 @@ try {
     $windowsPackaging = Get-Content -LiteralPath (Join-Path $repoRoot "cmake\packaging\windows.cmake") -Raw
     $vmouseInstall = Get-Content -LiteralPath (Join-Path $repoRoot "src_assets\windows\misc\vmouse\install-vmouse.bat") -Raw
     $vmouseUninstall = Get-Content -LiteralPath (Join-Path $repoRoot "src_assets\windows\misc\vmouse\uninstall-vmouse.bat") -Raw
+    $serviceInstallWrapper = Get-Content -LiteralPath (Join-Path $repoRoot "src_assets\windows\misc\service\install-service.bat") -Raw
+    $serviceUninstallWrapper = Get-Content -LiteralPath (Join-Path $repoRoot "src_assets\windows\misc\service\uninstall-service.bat") -Raw
+    Assert-True ($serviceInstallWrapper.Contains("install-service.ps1") -and $serviceInstallWrapper.Contains("-Finalize")) "Service install wrapper does not delegate install and finalize operations to the transactional PowerShell script."
+    Assert-True ($serviceUninstallWrapper.Contains("uninstall-service.ps1")) "Service uninstall wrapper does not delegate to the transactional PowerShell script."
     Assert-True ($nsisPackaging.Contains("vmouse_uninstall_upgrade:") -and $nsisPackaging.Contains("-PreserveVmouseDriver")) "NSIS upgrade does not preserve the Zako driver."
     Assert-True ($nsisPackaging.Contains("vmouse_uninstall_full:")) "NSIS full-uninstall path is missing."
     Assert-True ($wixInstaller.Contains('Id="CA_SunshineUninstallUpgrade"') -and $wixInstaller.Contains("-PreserveVmouseDriver")) "WiX major upgrade does not preserve the Zako driver."
