@@ -112,7 +112,8 @@ if(NOT Boost_FOUND)
     # all Sunshine targets; keep BOOST_COMPONENTS above limited to actual
     # package/target components.
     file(GLOB BOOST_PUBLIC_INCLUDE_DIRS LIST_DIRECTORIES true
-            "${Boost_SOURCE_DIR}/libs/*/include")
+            "${Boost_SOURCE_DIR}/libs/*/include"
+            "${Boost_SOURCE_DIR}/libs/*/*/include")
     foreach(include_dir IN LISTS BOOST_PUBLIC_INCLUDE_DIRS)
         if(IS_DIRECTORY "${include_dir}")
             # Resource compiler commands (windres) have a strict command-line
