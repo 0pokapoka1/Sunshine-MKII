@@ -32,30 +32,22 @@ rem Enable delayed expansion only after resolving paths, so literal ! characters
 rem in the Sunshine install directory are preserved during path discovery.
 setlocal EnableDelayedExpansion
 
-rem Stop Sunshine service to release HID device handle.
-rem sc stop is non-blocking. Wait for SCM to confirm STOPPED before touching
-rem the driver; abort safely if the service does not stop within the timeout.
-echo Stopping Sunshine service...
+rem Stop both current and legacy Sunshine services before touching HID.
+rem sc stop is non-blocking; each service must reach STOPPED before cleanup.
+echo Stopping Sunshine services to release HID device handles...
 set "SERVICE_WAS_RUNNING=0"
-sc query SunshineService >nul 2>&1
-if not errorlevel 1 (
-    rem Service exists; stop it if it is not already stopped.
-    sc query SunshineService | find /I "STOPPED" >nul 2>&1
-    if errorlevel 1 (
-        set "SERVICE_WAS_RUNNING=1"
-        sc stop SunshineService >nul 2>&1
-    )
-    rem Do not force-kill a PID from an SCM snapshot: it could be reused.
-    rem The bounded STOPPED-state wait below fails safely if sc stop cannot finish.
-    call :wait_for_sunshine_service_stop
-    if errorlevel 1 (
-        echo ERROR: Sunshine service did not reach STOPPED state; refusing to remove the driver.
-        set "UNINSTALL_RESULT=1"
-        goto :restart_service
-    )
-    echo Sunshine service stopped and verified.
-) else (
-    echo Sunshine service not installed, OK.
+set "LEGACY_SERVICE_WAS_RUNNING=0"
+call :stop_service_if_running SunshineService SERVICE_WAS_RUNNING
+if errorlevel 1 (
+    echo ERROR: SunshineService did not reach STOPPED state; refusing to remove the driver.
+    set "UNINSTALL_RESULT=1"
+    goto :restart_service
+)
+call :stop_service_if_running sunshinesvc LEGACY_SERVICE_WAS_RUNNING
+if errorlevel 1 (
+    echo ERROR: Legacy sunshinesvc did not reach STOPPED state; refusing to remove the driver.
+    set "UNINSTALL_RESULT=1"
+    goto :restart_service
 )
 
 if not exist "!NEFCON!" goto skip_nefcon_uninstall
@@ -187,8 +179,15 @@ rem that was running before the driver reset.
 if "!NO_RESTART!"=="0" if "!SERVICE_WAS_RUNNING!"=="1" (
     sc query SunshineService >nul 2>&1
     if not errorlevel 1 (
-        echo Restarting Sunshine service...
+        echo Restarting SunshineService...
         sc start SunshineService >nul 2>&1
+    )
+)
+if "!NO_RESTART!"=="0" if "!LEGACY_SERVICE_WAS_RUNNING!"=="1" (
+    sc query sunshinesvc >nul 2>&1
+    if not errorlevel 1 (
+        echo Restarting legacy sunshinesvc...
+        sc start sunshinesvc >nul 2>&1
     )
 )
 
@@ -217,13 +216,25 @@ for /f "delims=0123456789" %%A in ("%COUNT%") do (
 endlocal & set "%~1=%COUNT%"
 exit /b 0
 
+:stop_service_if_running
+rem %~1 is the service name; %~2 receives whether it was running.
+sc query "%~1" >nul 2>&1
+if errorlevel 1 exit /b 0
+sc query "%~1" | find /I "STOPPED" >nul 2>&1
+if errorlevel 1 (
+    set "%~2=1"
+    sc stop "%~1" >nul 2>&1
+)
+call :wait_for_sunshine_service_stop "%~1"
+exit /b %ERRORLEVEL%
+
 :wait_for_sunshine_service_stop
-rem sc stop is asynchronous; do not touch the HID device until SCM confirms STOPPED.
+rem sc stop is asynchronous; do not touch HID until SCM confirms STOPPED.
 for /L %%I in (1,1,30) do (
-    sc query SunshineService | find /I "STOPPED" >nul 2>&1
+    sc query "%~1" | find /I "STOPPED" >nul 2>&1
     if not errorlevel 1 exit /b 0
     timeout /t 1 /nobreak >nul 2>&1
 )
-sc query SunshineService | find /I "STOPPED" >nul 2>&1
+sc query "%~1" | find /I "STOPPED" >nul 2>&1
 if errorlevel 1 exit /b 1
 exit /b 0
