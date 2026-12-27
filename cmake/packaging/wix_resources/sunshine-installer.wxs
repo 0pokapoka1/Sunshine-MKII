@@ -8,8 +8,10 @@
                       Root="HKLM"
                       Key="SOFTWARE\AlkaidLab\Sunshine"
                       Name="InstallDir"
-                      Type="raw"
-                      Bitness="always64" />
+                      Type="directory"
+                      Bitness="always64">
+        <DirectorySearch Id="VerifyFoundationInstallRoot" Path="[FOUNDATION_INSTALL_ROOT]" />
+      </RegistrySearch>
     </Property>
     <SetProperty Id="INSTALL_ROOT"
                  Value="[FOUNDATION_INSTALL_ROOT]"
@@ -18,7 +20,7 @@
                  Condition="FOUNDATION_INSTALL_ROOT AND NOT WIX_UPGRADE_DETECTED AND NOT Installed" />
 
     <DirectoryRef Id="INSTALL_ROOT">
-      <Component Id="SunshineServiceUpgradeControl" Guid="*" Condition="NOT Installed">
+      <Component Id="SunshineServiceUpgradeControl" Guid="*" Condition="FOUNDATION_INSTALL_ROOT AND NOT WIX_UPGRADE_DETECTED AND NOT Installed">
         <RegistryValue Root="HKLM"
                        Key="Software\LizardByte\Sunshine"
                        Name="service_upgrade_control"
