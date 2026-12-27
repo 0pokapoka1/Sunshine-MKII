@@ -26,7 +26,9 @@ Function PreWelcomePage
     SetRegView 64
     ReadRegStr $0 HKLM 'SOFTWARE\\AlkaidLab\\Sunshine' 'InstallDir'
     StrCmp $0 '' DoneFoundationPathRead 0
-    IfFileExists '$0\\*.*' SetFoundationInstallPath DoneFoundationPathRead
+    IfFileExists '$0\\sunshine.exe' SetFoundationInstallPath CheckFoundationServiceBinary
+    CheckFoundationServiceBinary:
+    IfFileExists '$0\\tools\\sunshinesvc.exe' SetFoundationInstallPath DoneFoundationPathRead
 
     SetFoundationInstallPath:
     StrCpy $INSTDIR $0
