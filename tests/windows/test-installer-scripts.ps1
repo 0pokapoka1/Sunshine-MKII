@@ -52,6 +52,10 @@ try {
     # Guard the Zako preservation contract across both Windows installers.
     $wixInstaller = Get-Content -LiteralPath (Join-Path $repoRoot "cmake\packaging\wix_resources\sunshine-installer.wxs") -Raw
     $windowsPackaging = Get-Content -LiteralPath (Join-Path $repoRoot "cmake\packaging\windows.cmake") -Raw
+    $windowsCi = Get-Content -LiteralPath (Join-Path $repoRoot ".github\workflows\ci-windows.yml") -Raw
+    Assert-True (-not $windowsPackaging.Contains("sunshine-update.ps1")) "MK2 package still ships the upstream installer that would replace the Zako-integrated build."
+    Assert-True ($windowsCi.Contains('-DSUNSHINE_DEFAULT_UPDATE_COMMAND=')) "Windows builds do not disable the upstream-only installer command."
+    $windowsPackaging = Get-Content -LiteralPath (Join-Path $repoRoot "cmake\packaging\windows.cmake") -Raw
     $vmouseInstall = Get-Content -LiteralPath (Join-Path $repoRoot "src_assets\windows\misc\vmouse\install-vmouse.bat") -Raw
     $vmouseUninstall = Get-Content -LiteralPath (Join-Path $repoRoot "src_assets\windows\misc\vmouse\uninstall-vmouse.bat") -Raw
     $serviceInstallWrapper = Get-Content -LiteralPath (Join-Path $repoRoot "src_assets\windows\misc\service\install-service.bat") -Raw
