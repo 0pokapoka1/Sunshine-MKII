@@ -42,6 +42,7 @@ set(CPACK_NSIS_EXTRA_UNINSTALL_COMMANDS
         ${NSIS_LOGSET_COMMAND}
         ; CPack runs the previous uninstaller with /S _?=<path> during an upgrade.
         ; Preserve the Zako driver for that flow; a normal uninstall still removes it.
+        StrCpy $R5 0
         StrCpy $R0 $CMDLINE
         StrLen $R1 $R0
         StrCpy $R2 0
@@ -51,6 +52,7 @@ set(CPACK_NSIS_EXTRA_UNINSTALL_COMMANDS
           IntOp $R2 $R2 + 1
           IntCmp $R2 $R1 vmouse_uninstall_full vmouse_uninstall_scan vmouse_uninstall_full
         vmouse_uninstall_upgrade:
+        StrCpy $R5 1
         nsExec::ExecToLog \
           '$WINDIR/Sysnative/WindowsPowerShell/v1.0/powershell.exe -NoProfile -ExecutionPolicy Bypass \
           -File \\\"$INSTDIR/scripts/sunshine-setup.ps1\\\" -Action uninstall -PreserveVmouseDriver'
@@ -70,11 +72,16 @@ set(CPACK_NSIS_EXTRA_UNINSTALL_COMMANDS
         Abort
         vmouse_uninstall_full_ok:
         vmouse_uninstall_done:
+        StrCmp $R5 1 vmouse_uninstall_skip_config_prompt
         MessageBox MB_YESNO|MB_ICONQUESTION \
           'Do you want to remove $INSTDIR (this includes the configuration, cover images, and settings)?' \
           /SD IDNO IDNO no_delete
           RMDir /r \\\"$INSTDIR\\\"; skipped if no
         no_delete:
+        Goto vmouse_uninstall_config_prompt_done
+        vmouse_uninstall_skip_config_prompt:
+        ; Major upgrades must retain config, credentials, covers, and pairing data.
+        vmouse_uninstall_config_prompt_done:
         ")
 
 # Adding an option for the start menu
