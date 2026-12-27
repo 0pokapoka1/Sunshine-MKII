@@ -558,6 +558,12 @@ namespace platf::virtualhid {
     --active_streams;
     if (active_streams == 0) {
       keyboard.reset();
+#ifdef _WIN32
+      if (zako_mouse && zako_mouse_buttons != 0 &&
+          !zako_mouse->send_report(0, 0, 0, 0, 0)) {
+        BOOST_LOG(warning) << "Unable to release Zako mouse buttons when the last stream stops"sv;
+      }
+#endif
       mouse.reset();
 #ifdef _WIN32
       zako_mouse.reset();
