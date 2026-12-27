@@ -13,6 +13,23 @@
         <DirectorySearch Id="VerifyFoundationInstallRoot" Path="[FOUNDATION_INSTALL_ROOT]" />
       </RegistrySearch>
     </Property>
+    <util:CloseApplication Id="CloseFoundationSunshineGui"
+                             Target="sunshine-gui.exe"
+                             CloseMessage="yes"
+                             ElevatedCloseMessage="yes"
+                             Timeout="10"
+                             TerminateProcess="0"
+                             RebootPrompt="no"
+                             Condition="FOUNDATION_INSTALL_ROOT AND INSTALL_ROOT = FOUNDATION_INSTALL_ROOT AND NOT WIX_UPGRADE_DETECTED AND NOT Installed" />
+    <util:CloseApplication Id="CloseFoundationSunshine"
+                             Target="sunshine.exe"
+                             CloseMessage="yes"
+                             ElevatedCloseMessage="yes"
+                             Timeout="10"
+                             TerminateProcess="0"
+                             RebootPrompt="no"
+                             Condition="FOUNDATION_INSTALL_ROOT AND INSTALL_ROOT = FOUNDATION_INSTALL_ROOT AND NOT WIX_UPGRADE_DETECTED AND NOT Installed" />
+
     <SetProperty Id="INSTALL_ROOT"
                  Value="[FOUNDATION_INSTALL_ROOT]"
                  Before="CostInitialize"
@@ -20,13 +37,18 @@
                  Condition="FOUNDATION_INSTALL_ROOT AND NOT WIX_UPGRADE_DETECTED AND NOT Installed" />
 
     <DirectoryRef Id="INSTALL_ROOT">
-      <Component Id="SunshineServiceUpgradeControl" Guid="*" Condition="FOUNDATION_INSTALL_ROOT AND NOT WIX_UPGRADE_DETECTED AND NOT Installed">
+      <Component Id="SunshineServiceUpgradeControl" Guid="*" Condition="FOUNDATION_INSTALL_ROOT AND INSTALL_ROOT = FOUNDATION_INSTALL_ROOT AND NOT WIX_UPGRADE_DETECTED AND NOT Installed">
         <RegistryValue Root="HKLM"
                        Key="Software\LizardByte\Sunshine"
                        Name="service_upgrade_control"
                        Type="integer"
                        Value="1"
                        KeyPath="yes" />
+        <RemoveFile Id="RemoveFoundationUninstaller" Name="Uninstall.exe" On="install" />
+        <RemoveRegistryKey Id="RemoveFoundationUninstallEntry"
+                           Root="HKLM"
+                           Key="Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Sunshine"
+                           Action="removeOnInstall" />
         <ServiceControl Id="StopSunshineServiceBeforeInstall"
                         Name="SunshineService"
                         Stop="install"
@@ -106,7 +128,13 @@
                  Sequence="both"
                  Condition="WIX_UPGRADE_DETECTED AND NOT Installed" />
 
+    <CustomAction Id="RejectFoundationInstallPathChange"
+                  Error="Use the existing Foundation Sunshine installation directory for the first migration so that settings and Zako data are preserved." />
+
     <InstallExecuteSequence>
+        <Custom Action="RejectFoundationInstallPathChange"
+                 Before="StopServices"
+                 Condition="FOUNDATION_INSTALL_ROOT AND INSTALL_ROOT &lt;&gt; FOUNDATION_INSTALL_ROOT AND NOT WIX_UPGRADE_DETECTED AND NOT Installed" />
         <!-- Run installation script after files are installed -->
         <!-- UILevel > 3 means Full UI (interactive), UILevel <= 3 means Silent/Basic UI -->
         <Custom Action="CA_SunshineInstall" After="InstallFiles" Condition="NOT Installed AND UILevel &gt; 3" />
