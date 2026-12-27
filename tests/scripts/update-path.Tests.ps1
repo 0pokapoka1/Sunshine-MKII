@@ -1,32 +1,22 @@
 BeforeAll {
-    $sourcePath = Join-Path $PSScriptRoot "..\..\src_assets\windows\misc\path\update-path.bat"
-    $source = Get-Content -LiteralPath $sourcePath -Raw
-    $systemKey = 'HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Session Manager\Environment'
-    $source.Contains($systemKey) | Should -BeTrue
-
-    # Run the packaged batch script against an isolated test key, never the system PATH.
+    $script:scriptPath = Join-Path $PSScriptRoot "..\..\src_assets\windows\misc\path\update-path.ps1"
     $script:registrySubKey = "Software\Sunshine.Tests\$([guid]::NewGuid().ToString('N'))"
     $script:registryKey = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey($script:registrySubKey)
     $script:sunshineRoot = Join-Path $TestDrive "Sunshine install"
-    $scriptDirectory = Join-Path $script:sunshineRoot "scripts"
-    New-Item -ItemType Directory -Path $scriptDirectory -Force | Out-Null
-    $script:batchPath = Join-Path $scriptDirectory "update-path.bat"
-    Set-Content `
-        -LiteralPath $script:batchPath `
-        -Value $source.Replace($systemKey, "HKEY_CURRENT_USER\$script:registrySubKey") `
-        -Encoding Ascii
+    New-Item -ItemType Directory -Path $script:sunshineRoot -Force | Out-Null
+    $script:powershellPath = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"
 
     function Invoke-PathUpdate {
         <#
         .SYNOPSIS
-        Runs the batch script with its registry access redirected to the test key.
+        Runs the PowerShell PATH updater with registry access redirected to an isolated test key.
 
         .PARAMETER Action
         The add or remove operation to run.
         #>
         param([string]$Action)
 
-        $output = & $env:ComSpec /d /c "`"$script:batchPath`" $Action" 2>&1
+        $output = & $script:powershellPath -NoProfile -ExecutionPolicy Bypass -File $script:scriptPath -Action $Action -InstallRoot $script:sunshineRoot -RegistryPath "HKCU:\$script:registrySubKey" 2>&1
         $LASTEXITCODE | Should -Be 0 -Because ($output -join "`n")
     }
 }
@@ -38,7 +28,7 @@ AfterAll {
     }
 }
 
-Describe "update-path.bat" {
+Describe "update-path.ps1" {
     It "preserves unrelated entries ending in <TrailingBackslashes> backslashes across install and uninstall" -TestCases @(
         @{ TrailingBackslashes = 0 }
         @{ TrailingBackslashes = 1 }
