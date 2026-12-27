@@ -128,6 +128,9 @@ jobs:
               "mingw-w64-${TOOLCHAIN}-MinHook"
               "mingw-w64-${TOOLCHAIN}-nsis"
             )
+          else
+            # ARM64 has no pinned GCC package set; retain the normal toolchain group.
+            dependencies+=( "mingw-w64-${TOOLCHAIN}-toolchain" )
           fi
 
           # do not modify below this line
