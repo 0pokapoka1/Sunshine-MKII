@@ -1,6 +1,3 @@
-param(
-    [string]$InstallRoot
-)
 $ErrorActionPreference = "Stop"
 $stateDir = Join-Path $env:ProgramData "LizardByte\Sunshine"
 $stateFile = Join-Path $stateDir "service_start_type.txt"
@@ -33,7 +30,11 @@ function Save-ServiceStartType {
     }
 }
 function Stop-AndRemoveService {
+    [CmdletBinding(SupportsShouldProcess = $true)]
     param([string]$Name)
+    if (-not $PSCmdlet.ShouldProcess($Name, "Stop and remove Sunshine service")) {
+        return
+    }
     $state = Get-ServiceState $Name
     if ($null -eq $state) { return }
     if ($state -ne "STOPPED") {
