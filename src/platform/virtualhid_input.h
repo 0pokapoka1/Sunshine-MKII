@@ -6,6 +6,7 @@
 
 // standard includes
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <set>
@@ -18,6 +19,10 @@
 
 // local includes
 #include "src/platform/common.h"
+
+#ifdef _WIN32
+  #include "src/platform/windows/virtual_mouse.h"
+#endif
 
 namespace platf::virtualhid {
 
@@ -75,6 +80,13 @@ namespace platf::virtualhid {
     std::unique_ptr<lvh::Runtime> runtime;  ///< libvirtualhid runtime.
     std::unique_ptr<lvh::Keyboard> keyboard;  ///< Shared virtual keyboard.
     std::unique_ptr<lvh::Mouse> mouse;  ///< Shared virtual mouse.
+#ifdef _WIN32
+    std::unique_ptr<vmouse::device_t> zako_mouse;  ///< Optional Zako HID mouse for relative input.
+    std::uint8_t zako_mouse_buttons = 0;  ///< Buttons currently pressed through Zako.
+    std::uint8_t fallback_mouse_buttons = 0;  ///< Buttons currently pressed through libvirtualhid.
+    std::int64_t zako_vscroll_accum = 0;  ///< High-resolution vertical scroll remainder.
+    std::int64_t zako_hscroll_accum = 0;  ///< High-resolution horizontal scroll remainder.
+#endif
     lvh::PointerViewport mouse_desktop;  ///< Virtual-desktop bounds used to create the shared mouse.
     lvh::PointerViewport mouse_viewport;  ///< Streamed display bounds used to create the shared mouse.
     std::vector<std::shared_ptr<struct gamepad_context_t>> gamepads {static_cast<std::size_t>(MAX_GAMEPADS)};  ///< Virtual gamepad slots.
