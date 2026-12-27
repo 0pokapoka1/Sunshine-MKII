@@ -598,7 +598,13 @@ namespace platf {
        */
       bool
         sendReportDirect(uint8_t buttons, int16_t dx, int16_t dy, int8_t sv, int8_t sh) {
+        if (!device_available.load(std::memory_order_acquire)) {
+          return false;
+        }
         std::lock_guard<std::mutex> send_lk(send_mutex);
+        if (!device_available.load(std::memory_order_acquire)) {
+          return false;
+        }
         return sendReportDirectLocked(buttons, dx, dy, sv, sh);
       }
 
