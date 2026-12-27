@@ -16,7 +16,7 @@
     <Property Id="FOUNDATION_SUNSHINE_SERVICE">
       <RegistrySearch Id="SearchFoundationSunshineService"
                       Root="HKLM"
-                      Key="SYSTEM\\CurrentControlSet\\Services\\SunshineService"
+                      Key="SYSTEM\CurrentControlSet\Services\SunshineService"
                       Name="ImagePath"
                       Type="raw"
                       Bitness="always64" />
@@ -24,7 +24,7 @@
     <Property Id="FOUNDATION_LEGACY_SERVICE">
       <RegistrySearch Id="SearchFoundationLegacyService"
                       Root="HKLM"
-                      Key="SYSTEM\\CurrentControlSet\\Services\\sunshinesvc"
+                      Key="SYSTEM\CurrentControlSet\Services\sunshinesvc"
                       Name="ImagePath"
                       Type="raw"
                       Bitness="always64" />
@@ -55,7 +55,7 @@
     <DirectoryRef Id="INSTALL_ROOT">
       <Component Id="FoundationSunshineServiceControl" Guid="*" Condition="FOUNDATION_INSTALL_ROOT AND INSTALL_ROOT = FOUNDATION_INSTALL_ROOT AND NOT WIX_UPGRADE_DETECTED AND NOT Installed AND FOUNDATION_SUNSHINE_SERVICE">
         <RegistryValue Root="HKLM"
-                       Key="Software\\LizardByte\\Sunshine"
+                       Key="Software\LizardByte\Sunshine"
                        Name="foundation_service_control_current"
                        Type="integer"
                        Value="1"
@@ -67,7 +67,7 @@
       </Component>
       <Component Id="FoundationLegacyServiceControl" Guid="*" Condition="FOUNDATION_INSTALL_ROOT AND INSTALL_ROOT = FOUNDATION_INSTALL_ROOT AND NOT WIX_UPGRADE_DETECTED AND NOT Installed AND FOUNDATION_LEGACY_SERVICE">
         <RegistryValue Root="HKLM"
-                       Key="Software\\LizardByte\\Sunshine"
+                       Key="Software\LizardByte\Sunshine"
                        Name="foundation_service_control_legacy"
                        Type="integer"
                        Value="1"
@@ -79,7 +79,7 @@
       </Component>
       <Component Id="FoundationUninstallCleanup" Guid="*" Condition="FOUNDATION_INSTALL_ROOT AND INSTALL_ROOT = FOUNDATION_INSTALL_ROOT AND NOT WIX_UPGRADE_DETECTED AND NOT Installed">
         <RegistryValue Root="HKLM"
-                       Key="Software\\LizardByte\\Sunshine"
+                       Key="Software\LizardByte\Sunshine"
                        Name="foundation_uninstall_cleanup"
                        Type="integer"
                        Value="1"
@@ -87,7 +87,7 @@
         <RemoveFile Id="RemoveFoundationUninstaller" Name="Uninstall.exe" On="install" />
         <RemoveRegistryKey Id="RemoveFoundationUninstallEntry"
                            Root="HKLM"
-                           Key="Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Sunshine"
+                           Key="Software\Microsoft\Windows\CurrentVersion\Uninstall\Sunshine"
                            Action="removeOnInstall" />
       </Component>
     </DirectoryRef>
