@@ -65,10 +65,10 @@ try {
     $serviceStopIndex = $vmouseInstall.IndexOf("Stopping Sunshine service...")
     Assert-True ($sameDriverSkipIndex -ge 0 -and $serviceStopIndex -gt $sameDriverSkipIndex) "An already-current Zako driver can be re-enumerated before the skip path."
     Assert-True ($vmouseUninstall.Contains("Retaining the Zako test-signing certificate")) "Full uninstall may remove a machine-wide certificate shared by other drivers."
+    $setupScript = Get-Content -LiteralPath (Join-Path $repoRoot "src_assets\windows\misc\sunshine-setup.ps1") -Raw
     $elevationPreserveIndex = $setupScript.IndexOf('if ($PreserveVmouseDriver)')
     $elevationLaunchIndex = $setupScript.IndexOf('Start-Process (Join-Path $PSHOME "powershell.exe")')
     Assert-True ($elevationPreserveIndex -ge 0 -and $elevationLaunchIndex -gt $elevationPreserveIndex -and $setupScript.Substring($elevationPreserveIndex, $elevationLaunchIndex - $elevationPreserveIndex).Contains('$arguments += " -PreserveVmouseDriver"')) "Administrator elevation drops the Zako-preservation switch during an NSIS upgrade."
-    $setupScript = Get-Content -LiteralPath (Join-Path $repoRoot "src_assets\windows\misc\sunshine-setup.ps1") -Raw
     Assert-True ($setupScript.Contains('$script:SetupFailures.Add($failure)')) "Failed Zako cleanup is not propagated as an uninstall failure."
     Assert-True ($setupScript.Contains('aborting uninstall so the cleanup script and recovery payload remain available.')) "Failed Zako cleanup does not preserve the recovery path."
     Assert-True ($setupScript.Contains('Sunshine service and application files will be retained so driver cleanup can be retried.')) "Failed Zako cleanup does not preserve the Sunshine service and application."
