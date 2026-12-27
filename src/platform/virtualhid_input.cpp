@@ -986,6 +986,10 @@ namespace platf::virtualhid {
 
   void move_mouse(input_context_t &context, const touch_port_t &touch_port, int delta_x, int delta_y) {
     if (!context.mouse) {
+#ifdef _WIN32
+      // Relative Zako input does not depend on libvirtualhid's viewport-backed mouse.
+      move_mouse(context, delta_x, delta_y);
+#endif
       return;
     }
 
