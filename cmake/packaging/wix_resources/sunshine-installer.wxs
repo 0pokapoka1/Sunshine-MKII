@@ -20,7 +20,7 @@
     <DirectoryRef Id="INSTALL_ROOT">
       <Component Id="SunshineServiceUpgradeControl" Guid="*" Condition="NOT Installed">
         <RegistryValue Root="HKLM"
-                       Key="Software\\LizardByte\\Sunshine"
+                       Key="Software\LizardByte\Sunshine"
                        Name="service_upgrade_control"
                        Type="integer"
                        Value="1"
