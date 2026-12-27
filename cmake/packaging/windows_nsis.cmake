@@ -32,6 +32,8 @@ Function PreWelcomePage
     StrCpy $INSTDIR $0
 
     DoneFoundationPathRead:
+    ; Restore CPack's default 32-bit registry view for its own install/uninstall keys.
+    SetRegView 32
     Pop $0
     SkipFoundationPathRead:
 FunctionEnd
