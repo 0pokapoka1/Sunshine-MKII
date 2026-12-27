@@ -93,6 +93,16 @@ jobs:
           # variables
           declare -A pinned_deps
 
+          # GCC 16.2.0-9 dropped the static libatomic archive required by
+          # Sunshine's existing -static Windows link. Keep the last known-good
+          # UCRT64 GCC 16.2.0-8 package set until MSYS2 restores that archive.
+          if [[ "${MATRIX_MSYSTEM}" == "ucrt64" ]]; then
+            pinned_deps["mingw-w64-${TOOLCHAIN}-gcc"]="16.2.0-8"
+            pinned_deps["mingw-w64-${TOOLCHAIN}-libgcc"]="16.2.0-8"
+            pinned_deps["mingw-w64-${TOOLCHAIN}-libstdc++"]="16.2.0-8"
+            pinned_deps["mingw-w64-${TOOLCHAIN}-cc-libs"]="16.2.0-8"
+          fi
+
           # dependencies
           dependencies=(
             "git"
@@ -147,6 +157,16 @@ jobs:
             pacman -Syu --noconfirm --ignore="${ignore_list}" "${dependencies[@]}"
           else
             pacman -Syu --noconfirm "${dependencies[@]}"
+          fi
+
+          # Fail early with a direct diagnostic if the static atomic archive is absent.
+          if [[ "${MATRIX_MSYSTEM}" == "ucrt64" ]]; then
+            atomic_archive="$(c++ -print-file-name=libatomic.a)"
+            if [[ ! -f "${atomic_archive}" ]]; then
+              echo "Required static libatomic archive is missing: ${atomic_archive}"
+              exit 1
+            fi
+            echo "Using static atomic archive: ${atomic_archive}"
           fi
 
       - name: Setup dotnet  # needed for wix
