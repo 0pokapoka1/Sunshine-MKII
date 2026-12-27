@@ -21,6 +21,7 @@ endif()
 if(WIN32)
     list(APPEND BOOST_COMPONENTS
             algorithm
+            config
             predef
             preprocessor
             scope
