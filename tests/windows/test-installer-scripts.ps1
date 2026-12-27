@@ -60,7 +60,6 @@ try {
     Assert-True ($wixInstaller.Contains('<SetProperty Id="REINSTALLMODE"') -and $wixInstaller.Contains('Value="amus"') -and $wixInstaller.Contains('Condition="WIX_UPGRADE_DETECTED AND NOT Installed"')) "WiX major upgrades no longer preserve the upstream reinstall mode."
     Assert-True ($wixInstaller.Contains('Id="FOUNDATION_INSTALL_ROOT"') -and $wixInstaller.Contains('SOFTWARE\AlkaidLab\Sunshine') -and $wixInstaller.Contains('Name="InstallDir"') -and $wixInstaller.Contains('Id="INSTALL_ROOT"') -and $wixInstaller.Contains('Sequence="first"') -and $wixInstaller.Contains('NOT WIX_UPGRADE_DETECTED')) "WiX MSI does not reuse the existing Foundation Sunshine install directory on first migration."
     Assert-True ($wixInstaller.Contains('Id="SunshineServiceUpgradeControl"') -and $wixInstaller.Contains('Name="SunshineService"') -and $wixInstaller.Contains('Name="sunshinesvc"') -and $wixInstaller.Contains('Stop="install"') -and $wixInstaller.Contains('Wait="yes"') -and $wixInstaller.Contains('Condition="NOT Installed"')) "WiX MSI does not stop existing Sunshine services before replacing files."
-    Assert-True ($serviceInstallScript.Contains('Found = $false') -and $serviceInstallScript.Contains('Unsupported previous service start type') -and $serviceInstallScript.Contains('$previousConfiguration.StartCode')) "Service installation does not preserve the existing startup mode when WiX has stopped the Foundation service."
     $windowsPackaging = Get-Content -LiteralPath (Join-Path $repoRoot "cmake\packaging\windows.cmake") -Raw
     $vmouseInstall = Get-Content -LiteralPath (Join-Path $repoRoot "src_assets\windows\misc\vmouse\install-vmouse.bat") -Raw
     $vmouseUninstall = Get-Content -LiteralPath (Join-Path $repoRoot "src_assets\windows\misc\vmouse\uninstall-vmouse.bat") -Raw
@@ -124,6 +123,7 @@ try {
     Assert-True ($zakoFailureIndex -ge 0 -and $zakoAbortIndex -gt $zakoFailureIndex -and $firewallRemovalIndex -gt $zakoAbortIndex -and $serviceRemovalIndex -gt $firewallRemovalIndex) "Failed Zako cleanup must abort before firewall, service, NVIDIA, or PATH cleanup."
     # Service migration must retain the legacy registration until the new service is verified.
     $serviceInstallScript = Get-Content -LiteralPath (Join-Path $repoRoot "src_assets\windows\misc\service\install-service.ps1") -Raw
+    Assert-True ($serviceInstallScript.Contains('Found = $false') -and $serviceInstallScript.Contains('Unsupported previous service start type') -and $serviceInstallScript.Contains('$previousConfiguration.StartCode')) "Service installation does not preserve the existing startup mode when WiX has stopped the Foundation service."
     $legacyStopIndex = $serviceInstallScript.IndexOf('Stop-ServiceOnly -Name $legacyName')
     $newServiceVerifyIndex = $serviceInstallScript.IndexOf('if (-not [string]::Equals($configuration.BinaryPath, $serviceBin')
     $legacyDeleteIndex = $serviceInstallScript.IndexOf('Stop-AndRemoveService -Name $legacyName')
