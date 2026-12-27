@@ -66,7 +66,13 @@ function Get-ServiceConfiguration {
     if (-not $binaryMatch.Success -or -not $startMatch.Success) {
         throw "Service configuration for $Name is incomplete."
     }
-    return @{ BinaryPath = $binaryMatch.Groups[1].Value.Trim().Trim('"'); StartCode = $startMatch.Groups[1].Value; Text = $text }
+    $serviceRegistryPath = "HKLM:\SYSTEM\CurrentControlSet\Services\$Name"
+    $delayedStart = $false
+    if (Test-Path -LiteralPath $serviceRegistryPath) {
+        $delayedValue = (Get-ItemProperty -LiteralPath $serviceRegistryPath -Name DelayedAutoStart -ErrorAction SilentlyContinue).DelayedAutoStart
+        $delayedStart = ([int]$delayedValue -eq 1)
+    }
+    return @{ BinaryPath = $binaryMatch.Groups[1].Value.Trim().Trim('"'); StartCode = $startMatch.Groups[1].Value; Text = $text; DelayedAutoStart = $delayedStart }
 }
 function Get-SavedStartType {
     $candidates = @(
@@ -136,14 +142,14 @@ try {
         $savedStartType = $saved.Value
     } elseif ($null -ne $previousConfiguration) {
         $savedStartType = switch ($previousConfiguration.StartCode) {
-            "2" { if ($previousConfiguration.Text -match '\(DELAYED\)') { "2-delayed" } else { "2" } }
+            "2" { if ($previousConfiguration.DelayedAutoStart) { "2-delayed" } else { "2" } }
             "3" { "3" }
             "4" { "4" }
             default { throw "Unsupported previous service start type: $($previousConfiguration.StartCode)" }
         }
     } elseif ($null -ne $legacyConfiguration) {
         $savedStartType = switch ($legacyConfiguration.StartCode) {
-            "2" { if ($legacyConfiguration.Text -match '\(DELAYED\)') { "2-delayed" } else { "2" } }
+            "2" { if ($legacyConfiguration.DelayedAutoStart) { "2-delayed" } else { "2" } }
             "3" { "3" }
             "4" { "4" }
             default { throw "Unsupported previous legacy service start type: $($legacyConfiguration.StartCode)" }
