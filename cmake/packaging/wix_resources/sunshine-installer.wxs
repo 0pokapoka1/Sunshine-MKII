@@ -29,23 +29,6 @@
                       Type="raw"
                       Bitness="always64" />
     </Property>
-    <util:CloseApplication Id="CloseFoundationSunshineGui"
-                             Target="sunshine-gui.exe"
-                             CloseMessage="no"
-                             ElevatedCloseMessage="no"
-                             Timeout="10"
-                             TerminateProcess="0"
-                             RebootPrompt="no"
-                             Condition="(FOUNDATION_INSTALL_ROOT OR FOUNDATION_SUNSHINE_SERVICE OR FOUNDATION_LEGACY_SERVICE) AND NOT WIX_UPGRADE_DETECTED AND NOT Installed" />
-    <util:CloseApplication Id="CloseFoundationSunshine"
-                             Target="sunshine.exe"
-                             CloseMessage="no"
-                             ElevatedCloseMessage="no"
-                             Timeout="10"
-                             TerminateProcess="0"
-                             RebootPrompt="no"
-                             Condition="FOUNDATION_INSTALL_ROOT AND INSTALL_ROOT = FOUNDATION_INSTALL_ROOT AND NOT WIX_UPGRADE_DETECTED AND NOT Installed" />
-
     <SetProperty Id="INSTALL_ROOT"
                  Value="[FOUNDATION_INSTALL_ROOT]"
                  Before="CostInitialize"
@@ -77,7 +60,7 @@
                         Stop="install"
                         Wait="yes" />
       </Component>
-      <Component Id="FoundationUninstallCleanup" Guid="*" Condition="FOUNDATION_INSTALL_ROOT AND INSTALL_ROOT = FOUNDATION_INSTALL_ROOT AND NOT WIX_UPGRADE_DETECTED AND NOT Installed">
+      <Component Id="FoundationUninstallCleanup" Guid="*" Condition="(FOUNDATION_INSTALL_ROOT OR FOUNDATION_SUNSHINE_SERVICE OR FOUNDATION_LEGACY_SERVICE) AND NOT WIX_UPGRADE_DETECTED AND NOT Installed">
         <RegistryValue Root="HKLM"
                        Key="Software\LizardByte\Sunshine"
                        Name="foundation_uninstall_cleanup"
@@ -159,6 +142,117 @@
                  Before="CostInitialize"
                  Sequence="both"
                  Condition="WIX_UPGRADE_DETECTED AND NOT Installed" />
+
+    <CustomAction Id="ValidateFoundationServiceInstallRoot"
+                  Directory="System64Folder"
+                  ExeCommand="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -ExecutionPolicy Bypass -Command &quot;$ErrorActionPreference='Stop'; try { $expected=(Resolve-Path -LiteralPath '[INSTALL_ROOT]').Path; foreach($name in @('SunshineService','sunshinesvc')) { $key='HKLM:\SYSTEM\CurrentControlSet\Services\'+$name; if(Test-Path -LiteralPath $key) { $image=(Get-ItemProperty -LiteralPath $key -Name ImagePath -ErrorAction Stop).ImagePath; $trimmed=$image.Trim(); if($trimmed -match '^\x22') { $exe=$trimmed -replace '^\x22(.+?\.exe)\x22.*                  Error="Use the existing Foundation Sunshine installation directory for the first migration so that settings and Zako data are preserved." />
+
+    <InstallExecuteSequence>
+        <Custom Action="RejectFoundationInstallPathChange"
+                 Before="StopServices"
+                 Condition="FOUNDATION_INSTALL_ROOT AND INSTALL_ROOT &lt;&gt; FOUNDATION_INSTALL_ROOT AND NOT WIX_UPGRADE_DETECTED AND NOT Installed" />
+        <Custom Action="ValidateFoundationServiceInstallRoot"
+                 After="RejectFoundationInstallPathChange"
+                 Condition="(FOUNDATION_SUNSHINE_SERVICE OR FOUNDATION_LEGACY_SERVICE) AND NOT WIX_UPGRADE_DETECTED AND NOT Installed" />
+        <Custom Action="StopFoundationSunshineProcesses"
+                 After="StopServices"
+                 Condition="(FOUNDATION_INSTALL_ROOT OR FOUNDATION_SUNSHINE_SERVICE OR FOUNDATION_LEGACY_SERVICE) AND NOT WIX_UPGRADE_DETECTED AND NOT Installed" />
+        <!-- Run installation script after files are installed -->
+        <!-- UILevel > 3 means Full UI (interactive), UILevel <= 3 means Silent/Basic UI -->
+        <Custom Action="CA_SunshineInstall" After="InstallFiles" Condition="NOT Installed AND UILevel &gt; 3" />
+        <Custom Action="CA_SunshineInstallSilent" After="InstallFiles" Condition="NOT Installed AND UILevel &lt;= 3" />
+
+        <!-- Run uninstallation script before files are removed -->
+        <Custom Action="CA_SunshineUninstall" Before="RemoveFiles" Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE AND UILevel &gt; 3" />
+        <Custom Action="CA_SunshineUninstallSilent" Before="RemoveFiles" Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE AND UILevel &lt;= 3" />
+        <Custom Action="CA_SunshineUninstallUpgrade" Before="RemoveFiles" Condition="REMOVE=&quot;ALL&quot; AND UPGRADINGPRODUCTCODE AND UILevel &gt; 3" />
+        <Custom Action="CA_SunshineUninstallUpgradeSilent" Before="RemoveFiles" Condition="REMOVE=&quot;ALL&quot; AND UPGRADINGPRODUCTCODE AND UILevel &lt;= 3" />
+    </InstallExecuteSequence>
+
+    <!-- We need this in order to actually run our custom actions, but let's hide it -->
+    <Feature Id="RunSunshineInstallScripts" Title="Run Sunshine Installation Scripts" Level="1" Display="hidden">
+       <ComponentRef Id="ApplicationShortcutRoot" />
+       <ComponentRef Id="ApplicationShortcut" />
+       <ComponentRef Id="DocumentationShortcut" />
+       <ComponentRef Id="WebsiteShortcut" />
+       <ComponentRef Id="SupportShortcut" />
+       <ComponentRef Id="FoundationSunshineServiceControl" />
+       <ComponentRef Id="FoundationLegacyServiceControl" />
+       <ComponentRef Id="FoundationUninstallCleanup" />
+    </Feature>
+  </Fragment>
+</Wix>
+,'$1' } else { $exe=$trimmed -replace '^(.+?\.exe)(?:\s|$).*                  Error="Use the existing Foundation Sunshine installation directory for the first migration so that settings and Zako data are preserved." />
+
+    <InstallExecuteSequence>
+        <Custom Action="RejectFoundationInstallPathChange"
+                 Before="StopServices"
+                 Condition="FOUNDATION_INSTALL_ROOT AND INSTALL_ROOT &lt;&gt; FOUNDATION_INSTALL_ROOT AND NOT WIX_UPGRADE_DETECTED AND NOT Installed" />
+        <!-- Run installation script after files are installed -->
+        <!-- UILevel > 3 means Full UI (interactive), UILevel <= 3 means Silent/Basic UI -->
+        <Custom Action="CA_SunshineInstall" After="InstallFiles" Condition="NOT Installed AND UILevel &gt; 3" />
+        <Custom Action="CA_SunshineInstallSilent" After="InstallFiles" Condition="NOT Installed AND UILevel &lt;= 3" />
+
+        <!-- Run uninstallation script before files are removed -->
+        <Custom Action="CA_SunshineUninstall" Before="RemoveFiles" Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE AND UILevel &gt; 3" />
+        <Custom Action="CA_SunshineUninstallSilent" Before="RemoveFiles" Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE AND UILevel &lt;= 3" />
+        <Custom Action="CA_SunshineUninstallUpgrade" Before="RemoveFiles" Condition="REMOVE=&quot;ALL&quot; AND UPGRADINGPRODUCTCODE AND UILevel &gt; 3" />
+        <Custom Action="CA_SunshineUninstallUpgradeSilent" Before="RemoveFiles" Condition="REMOVE=&quot;ALL&quot; AND UPGRADINGPRODUCTCODE AND UILevel &lt;= 3" />
+    </InstallExecuteSequence>
+
+    <!-- We need this in order to actually run our custom actions, but let's hide it -->
+    <Feature Id="RunSunshineInstallScripts" Title="Run Sunshine Installation Scripts" Level="1" Display="hidden">
+       <ComponentRef Id="ApplicationShortcutRoot" />
+       <ComponentRef Id="ApplicationShortcut" />
+       <ComponentRef Id="DocumentationShortcut" />
+       <ComponentRef Id="WebsiteShortcut" />
+       <ComponentRef Id="SupportShortcut" />
+       <ComponentRef Id="FoundationSunshineServiceControl" />
+       <ComponentRef Id="FoundationLegacyServiceControl" />
+       <ComponentRef Id="FoundationUninstallCleanup" />
+    </Feature>
+  </Fragment>
+</Wix>
+,'$1' }; if($exe -eq $trimmed -and $trimmed -notmatch '\.exe                  Error="Use the existing Foundation Sunshine installation directory for the first migration so that settings and Zako data are preserved." />
+
+    <InstallExecuteSequence>
+        <Custom Action="RejectFoundationInstallPathChange"
+                 Before="StopServices"
+                 Condition="FOUNDATION_INSTALL_ROOT AND INSTALL_ROOT &lt;&gt; FOUNDATION_INSTALL_ROOT AND NOT WIX_UPGRADE_DETECTED AND NOT Installed" />
+        <!-- Run installation script after files are installed -->
+        <!-- UILevel > 3 means Full UI (interactive), UILevel <= 3 means Silent/Basic UI -->
+        <Custom Action="CA_SunshineInstall" After="InstallFiles" Condition="NOT Installed AND UILevel &gt; 3" />
+        <Custom Action="CA_SunshineInstallSilent" After="InstallFiles" Condition="NOT Installed AND UILevel &lt;= 3" />
+
+        <!-- Run uninstallation script before files are removed -->
+        <Custom Action="CA_SunshineUninstall" Before="RemoveFiles" Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE AND UILevel &gt; 3" />
+        <Custom Action="CA_SunshineUninstallSilent" Before="RemoveFiles" Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE AND UILevel &lt;= 3" />
+        <Custom Action="CA_SunshineUninstallUpgrade" Before="RemoveFiles" Condition="REMOVE=&quot;ALL&quot; AND UPGRADINGPRODUCTCODE AND UILevel &gt; 3" />
+        <Custom Action="CA_SunshineUninstallUpgradeSilent" Before="RemoveFiles" Condition="REMOVE=&quot;ALL&quot; AND UPGRADINGPRODUCTCODE AND UILevel &lt;= 3" />
+    </InstallExecuteSequence>
+
+    <!-- We need this in order to actually run our custom actions, but let's hide it -->
+    <Feature Id="RunSunshineInstallScripts" Title="Run Sunshine Installation Scripts" Level="1" Display="hidden">
+       <ComponentRef Id="ApplicationShortcutRoot" />
+       <ComponentRef Id="ApplicationShortcut" />
+       <ComponentRef Id="DocumentationShortcut" />
+       <ComponentRef Id="WebsiteShortcut" />
+       <ComponentRef Id="SupportShortcut" />
+       <ComponentRef Id="FoundationSunshineServiceControl" />
+       <ComponentRef Id="FoundationLegacyServiceControl" />
+       <ComponentRef Id="FoundationUninstallCleanup" />
+    </Feature>
+  </Fragment>
+</Wix>
+) { throw 'Invalid Sunshine service ImagePath.' }; if($exe -notlike '*\tools\sunshinesvc.exe') { throw 'The registered Sunshine service is not inside the selected Foundation directory.' }; $root=(Resolve-Path -LiteralPath (Split-Path -Parent (Split-Path -Parent $exe))).Path; if($root -ine $expected) { throw 'Selected directory does not match the existing Sunshine service path.' } } }; exit 0 } catch { Write-Error $_; exit 1 }&quot;"
+                  Execute="immediate"
+                  Return="check" />
+    <CustomAction Id="StopFoundationSunshineProcesses"
+                  Directory="System64Folder"
+                  ExeCommand="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -ExecutionPolicy Bypass -Command &quot;$deadline=(Get-Date).AddSeconds(15); do { $running=Get-Process -Name 'sunshine','sunshine-gui' -ErrorAction SilentlyContinue; if(-not $running) { exit 0 }; $running | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 250 } while((Get-Date) -lt $deadline); if(Get-Process -Name 'sunshine','sunshine-gui' -ErrorAction SilentlyContinue) { exit 1 }; exit 0&quot;"
+                  Execute="deferred"
+                  Return="check"
+                  Impersonate="no" />
 
     <CustomAction Id="RejectFoundationInstallPathChange"
                   Error="Use the existing Foundation Sunshine installation directory for the first migration so that settings and Zako data are preserved." />
