@@ -8,11 +8,10 @@
   #include <utility>
 
   #define WIN32_LEAN_AND_MEAN
-  #include <windows.h>
+  #include "../../../tests_common.h"
 
   #include <src/platform/windows/virtual_mouse.h>
-
-  #include "../../../tests_common.h"
+  #include <windows.h>
 
 TEST(VMouseDeviceTests, MovedFromDeviceRejectsOperations) {
   platf::vmouse::device_t source;
@@ -32,7 +31,8 @@ TEST(VMouseReportTests, BuildOutputReportSerializesLittleEndianSignedDeltas) {
     0x1234,
     static_cast<int16_t>(-200),
     12,
-    static_cast<int8_t>(-7));
+    static_cast<int8_t>(-7)
+  );
 
   const platf::vmouse::detail::output_report_t expected {
     0x02,
@@ -50,22 +50,24 @@ TEST(VMouseReportTests, BuildOutputReportSerializesLittleEndianSignedDeltas) {
 
 TEST(VMouseReportTests, FeatureReportBufferMatchesCollectionLength) {
   const auto report = platf::vmouse::detail::build_output_report(
-    platf::vmouse::BTN_LEFT, 1, -2, 3, -4);
+    platf::vmouse::BTN_LEFT,
+    1,
+    -2,
+    3,
+    -4
+  );
   std::vector<uint8_t> buffer(12, 0xFF);
 
   ASSERT_TRUE(platf::vmouse::detail::populate_feature_report_buffer(report, buffer));
   EXPECT_EQ(buffer.size(), 12);
-  EXPECT_EQ(std::vector<uint8_t>(buffer.begin(), buffer.begin() + 8),
-    std::vector<uint8_t>(report.begin(), report.end()));
-  EXPECT_EQ(std::vector<uint8_t>(buffer.begin() + 8, buffer.end()),
-    (std::vector<uint8_t>{0, 0, 0, 0}));
+  EXPECT_EQ(std::vector<uint8_t>(buffer.begin(), buffer.begin() + 8), std::vector<uint8_t>(report.begin(), report.end()));
+  EXPECT_EQ(std::vector<uint8_t>(buffer.begin() + 8, buffer.end()), (std::vector<uint8_t> {0, 0, 0, 0}));
 
   // A reconnect allocates a fresh zeroed buffer; the same report must be
   // repopulated before the immediate retry.
   buffer.assign(12, 0);
   ASSERT_TRUE(platf::vmouse::detail::populate_feature_report_buffer(report, buffer));
-  EXPECT_EQ(std::vector<uint8_t>(buffer.begin(), buffer.begin() + 8),
-    std::vector<uint8_t>(report.begin(), report.end()));
+  EXPECT_EQ(std::vector<uint8_t>(buffer.begin(), buffer.begin() + 8), std::vector<uint8_t>(report.begin(), report.end()));
 
   std::vector<uint8_t> short_buffer(7, 0);
   EXPECT_FALSE(platf::vmouse::detail::populate_feature_report_buffer(report, short_buffer));
@@ -104,7 +106,10 @@ TEST(VMouseReportTests, FallbackButtonStateSurvivesZakoRecoveryUntilRelease) {
 
   // A press that failed through Zako is injected through libvirtualhid.
   fallback_buttons = platf::vmouse::detail::apply_button_transition(
-    fallback_buttons, platf::vmouse::BTN_LEFT, false);
+    fallback_buttons,
+    platf::vmouse::BTN_LEFT,
+    false
+  );
   EXPECT_EQ(fallback_buttons, platf::vmouse::BTN_LEFT);
 
   // Even if Zako recovers before the release arrives, the fallback path
@@ -112,7 +117,10 @@ TEST(VMouseReportTests, FallbackButtonStateSurvivesZakoRecoveryUntilRelease) {
   const bool release_fallback =
     (fallback_buttons & platf::vmouse::BTN_LEFT) != 0;
   fallback_buttons = platf::vmouse::detail::apply_button_transition(
-    fallback_buttons, platf::vmouse::BTN_LEFT, true);
+    fallback_buttons,
+    platf::vmouse::BTN_LEFT,
+    true
+  );
 
   EXPECT_TRUE(release_fallback);
   EXPECT_EQ(fallback_buttons, 0);
@@ -124,7 +132,8 @@ TEST(VMouseReportTests, BuildOutputReportKeepsScrollBytesIndependent) {
     0,
     0,
     static_cast<int8_t>(-127),
-    127);
+    127
+  );
 
   EXPECT_EQ(report[6], 0x81);
   EXPECT_EQ(report[7], 0x7F);

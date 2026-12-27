@@ -30,7 +30,9 @@
 #include <hidsdi.h>
 #include <hidpi.h>
 // clang-format on
-#include <setupapi.h>
+#include "src/logging.h"
+#include "src/platform/common.h"
+#include "virtual_mouse.h"
 
 #include <algorithm>
 #include <atomic>
@@ -38,13 +40,10 @@
 #include <condition_variable>
 #include <mutex>
 #include <new>
+#include <setupapi.h>
 #include <thread>
 #include <utility>
 #include <vector>
-
-#include "src/logging.h"
-#include "src/platform/common.h"
-#include "virtual_mouse.h"
 
 // From vmouse_shared.h - duplicated here to avoid driver header dependency
 static constexpr uint16_t VMOUSE_VID = 0x1ACE;
@@ -55,15 +54,15 @@ static constexpr uint16_t VMOUSE_OUTPUT_REPORT_SIZE = 8;
 namespace {
 #ifdef SUNSHINE_VIRTUAL_MOUSE_STANDALONE_TEST
   struct null_log_t {
-    template <typename T>
+    template<typename T>
     null_log_t &
-    operator<<(T &&) {
+      operator<<(T &&) {
       return *this;
     }
   };
 
   null_log_t &
-  null_log() {
+    null_log() {
     static null_log_t logger;
     return logger;
   }
@@ -77,10 +76,14 @@ namespace {
    * @brief Convert a wide string to a narrow (UTF-8) string for logging.
    */
   std::string
-  wide_to_utf8(const wchar_t *wstr) {
-    if (!wstr) return "";
+    wide_to_utf8(const wchar_t *wstr) {
+    if (!wstr) {
+      return "";
+    }
     int len = WideCharToMultiByte(CP_UTF8, 0, wstr, -1, nullptr, 0, nullptr, nullptr);
-    if (len <= 0) return "";
+    if (len <= 0) {
+      return "";
+    }
     // WideCharToMultiByte writes the terminating NUL when cchWideChar is -1.
     // Allocate the full reported size, then omit that terminator from the result.
     std::string result(static_cast<size_t>(len), '\0');
@@ -92,7 +95,7 @@ namespace {
   }
 
   bool
-  query_caps(HANDLE device, HIDP_CAPS &caps) {
+    query_caps(HANDLE device, HIDP_CAPS &caps) {
     PHIDP_PREPARSED_DATA preparsed = nullptr;
     if (!HidD_GetPreparsedData(device, &preparsed)) {
       return false;
@@ -104,7 +107,7 @@ namespace {
   }
 
   bool
-  is_vmouse_device(const HIDD_ATTRIBUTES &attrs, const HIDP_CAPS &caps) {
+    is_vmouse_device(const HIDD_ATTRIBUTES &attrs, const HIDP_CAPS &caps) {
     // The report payload is eight bytes, but HIDP_CAPS reports the largest
     // feature-report size in the top-level collection. Larger collections are
     // valid: the send path pads the buffer to FeatureReportByteLength.
@@ -120,8 +123,7 @@ namespace platf {
   namespace vmouse {
     namespace detail {
       output_report_t
-      build_output_report(uint8_t buttons, int16_t delta_x, int16_t delta_y,
-        int8_t scroll_v, int8_t scroll_h) {
+        build_output_report(uint8_t buttons, int16_t delta_x, int16_t delta_y, int8_t scroll_v, int8_t scroll_h) {
         return output_report_t {
           VMOUSE_OUTPUT_REPORT_ID,
           buttons,
@@ -135,9 +137,10 @@ namespace platf {
       }
 
       bool
-      populate_feature_report_buffer(
-        const output_report_t &report,
-        std::vector<uint8_t> &buffer) {
+        populate_feature_report_buffer(
+          const output_report_t &report,
+          std::vector<uint8_t> &buffer
+        ) {
         if (buffer.size() < report.size()) {
           return false;
         }
@@ -147,17 +150,17 @@ namespace platf {
       }
 
       uint8_t
-      apply_button_transition(uint8_t current_buttons, uint8_t button_mask,
-        bool release) {
+        apply_button_transition(uint8_t current_buttons, uint8_t button_mask, bool release) {
         return release ? static_cast<uint8_t>(current_buttons & ~button_mask) :
                          static_cast<uint8_t>(current_buttons | button_mask);
       }
 
       bool
-      should_fallback_button_release(
-        bool fallback_was_pressed,
-        bool zako_was_pressed,
-        bool zako_release_sent) {
+        should_fallback_button_release(
+          bool fallback_was_pressed,
+          bool zako_was_pressed,
+          bool zako_release_sent
+        ) {
         // The fallback backend must receive a release only if it received the matching
         // press, or if neither backend owns that press and a defensive release
         // is needed to clear an otherwise untracked state.
@@ -165,19 +168,19 @@ namespace platf {
       }
 
       bool
-      should_attempt_immediate_reopen(unsigned long err) {
+        should_attempt_immediate_reopen(unsigned long err) {
         return err == ERROR_DEVICE_NOT_CONNECTED || err == ERROR_GEN_FAILURE;
       }
 
       int16_t
-      take_relative_delta(int64_t &remaining) {
+        take_relative_delta(int64_t &remaining) {
         const auto chunk = std::clamp<int64_t>(remaining, -32767, 32767);
         remaining -= chunk;
         return static_cast<int16_t>(chunk);
       }
 
       void
-      discard_captured_delta(int64_t &accumulated, int64_t captured) {
+        discard_captured_delta(int64_t &accumulated, int64_t captured) {
         accumulated -= captured;
       }
     }  // namespace detail
@@ -195,7 +198,7 @@ namespace platf {
     struct device_t::impl_t {
       HANDLE hDevice = INVALID_HANDLE_VALUE;
       std::vector<uint8_t> feature_report_buffer;
-      std::atomic<bool> device_available { false };
+      std::atomic<bool> device_available {false};
 
       // Shared state for accumulated mouse deltas and current button state.
       std::mutex state_mutex;
@@ -204,7 +207,7 @@ namespace platf {
       int64_t accum_dx = 0;
       int64_t accum_dy = 0;
       bool accum_dirty = false;
-      std::atomic<bool> stop_requested { false };
+      std::atomic<bool> stop_requested {false};
 
       // Serialize movement-batch extraction and HID writes so the flush
       // thread and synchronous button/scroll paths cannot consume the same
@@ -223,8 +226,7 @@ namespace platf {
       HANDLE flush_timer = nullptr;
 
       impl_t() {
-        flush_timer = CreateWaitableTimerExW(nullptr, nullptr,
-          CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
+        flush_timer = CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
         if (!flush_timer) {
           flush_timer = CreateWaitableTimerExW(nullptr, nullptr, 0, TIMER_ALL_ACCESS);
         }
@@ -233,7 +235,9 @@ namespace platf {
       ~impl_t() {
         stop_flush_thread();
         close();
-        if (flush_timer) CloseHandle(flush_timer);
+        if (flush_timer) {
+          CloseHandle(flush_timer);
+        }
       }
 
       void sleep_for(const std::chrono::nanoseconds &duration) {
@@ -243,7 +247,9 @@ namespace platf {
         }
         LARGE_INTEGER due_time {};
         due_time.QuadPart = duration.count() / -100;
-        if (due_time.QuadPart == 0) due_time.QuadPart = -1;
+        if (due_time.QuadPart == 0) {
+          due_time.QuadPart = -1;
+        }
         if (SetWaitableTimer(flush_timer, &due_time, 0, nullptr, nullptr, FALSE)) {
           WaitForSingleObject(flush_timer, INFINITE);
         } else {
@@ -252,7 +258,7 @@ namespace platf {
       }
 
       void
-      stop_flush_thread() {
+        stop_flush_thread() {
         stop_requested.store(true, std::memory_order_release);
         wake_cv.notify_one();
         if (flush_thread.joinable()) {
@@ -261,7 +267,7 @@ namespace platf {
       }
 
       void
-      start_flush_thread() {
+        start_flush_thread() {
         // Guard: if a flush thread is already running (typical for the
         // reopen-from-flush-thread path), do nothing. Replacing the
         // std::thread object while the old one is joinable would call
@@ -311,8 +317,7 @@ namespace platf {
                     if (open()) {
                       VMOUSE_LOG(info) << "vmouse: Re-acquired virtual mouse device after disconnect (proactive)"sv;
                     }
-                  }
-                  else {
+                  } else {
                     PHIDP_PREPARSED_DATA pp = nullptr;
                     if (!HidD_GetPreparsedData(hDevice, &pp)) {
                       // Treat any failure as device gone (the only documented
@@ -320,8 +325,7 @@ namespace platf {
                       VMOUSE_LOG(warning) << "vmouse: Liveness ping failed, closing stale handle"sv;
                       close();
                       last_reopen_attempt = {};
-                    }
-                    else {
+                    } else {
                       HidD_FreePreparsedData(pp);
                     }
                   }
@@ -365,12 +369,13 @@ namespace platf {
       }
 
       bool
-      take_accumulated_report(
-        uint8_t &buttons,
-        int16_t &dx,
-        int16_t &dy,
-        int64_t &pending_dx,
-        int64_t &pending_dy) {
+        take_accumulated_report(
+          uint8_t &buttons,
+          int16_t &dx,
+          int16_t &dy,
+          int64_t &pending_dx,
+          int64_t &pending_dy
+        ) {
         std::lock_guard<std::mutex> lk(state_mutex);
         if (!accum_dirty) {
           return false;
@@ -388,7 +393,7 @@ namespace platf {
       }
 
       bool
-      flush_accumulated() {
+        flush_accumulated() {
         // Serialize extraction and transmission. New move() calls may still
         // append while the report is in flight, but no other sender can consume
         // the captured remainder before a failed batch is discarded.
@@ -416,7 +421,7 @@ namespace platf {
       }
 
       void
-      close() {
+        close() {
         device_available.store(false, std::memory_order_release);
         if (hDevice != INVALID_HANDLE_VALUE) {
           CloseHandle(hDevice);
@@ -432,13 +437,16 @@ namespace platf {
        * Opens it for writing (to send output reports).
        */
       bool
-      open() {
+        open() {
         GUID hidGuid;
         HidD_GetHidGuid(&hidGuid);
 
         HDEVINFO devInfoSet = SetupDiGetClassDevsW(
-          &hidGuid, NULL, NULL,
-          DIGCF_PRESENT | DIGCF_DEVICEINTERFACE);
+          &hidGuid,
+          NULL,
+          NULL,
+          DIGCF_PRESENT | DIGCF_DEVICEINTERFACE
+        );
 
         if (devInfoSet == INVALID_HANDLE_VALUE) {
           VMOUSE_LOG(debug) << "vmouse: SetupDiGetClassDevs failed"sv;
@@ -450,12 +458,14 @@ namespace platf {
         devInterfaceData.cbSize = sizeof(SP_DEVICE_INTERFACE_DATA);
 
         for (DWORD i = 0;
-          SetupDiEnumDeviceInterfaces(devInfoSet, NULL, &hidGuid, i, &devInterfaceData);
-          i++) {
+             SetupDiEnumDeviceInterfaces(devInfoSet, NULL, &hidGuid, i, &devInterfaceData);
+             i++) {
           // Get required buffer size
           DWORD requiredSize = 0;
           SetupDiGetDeviceInterfaceDetailW(devInfoSet, &devInterfaceData, NULL, 0, &requiredSize, NULL);
-          if (requiredSize == 0) continue;
+          if (requiredSize == 0) {
+            continue;
+          }
 
           // Allocate and get detail
           auto detailBuf = std::make_unique<BYTE[]>(requiredSize);
@@ -463,7 +473,13 @@ namespace platf {
           detail->cbSize = sizeof(SP_DEVICE_INTERFACE_DETAIL_DATA_W);
 
           if (!SetupDiGetDeviceInterfaceDetailW(
-                devInfoSet, &devInterfaceData, detail, requiredSize, NULL, NULL)) {
+                devInfoSet,
+                &devInterfaceData,
+                detail,
+                requiredSize,
+                NULL,
+                NULL
+              )) {
             continue;
           }
 
@@ -476,9 +492,12 @@ namespace platf {
             NULL,
             OPEN_EXISTING,
             0,
-            NULL);
+            NULL
+          );
 
-          if (h == INVALID_HANDLE_VALUE) continue;
+          if (h == INVALID_HANDLE_VALUE) {
+            continue;
+          }
 
           // Check if this is our virtual mouse device.
           HIDD_ATTRIBUTES attrs;
@@ -497,7 +516,8 @@ namespace platf {
                 NULL,
                 OPEN_EXISTING,
                 0,
-                NULL);
+                NULL
+              );
 
               if (write_handle != INVALID_HANDLE_VALUE) {
                 // Allocate the report buffer before adopting the writable HID
@@ -506,8 +526,7 @@ namespace platf {
                 std::vector<uint8_t> report_buffer;
                 try {
                   report_buffer.assign(caps.FeatureReportByteLength, 0);
-                }
-                catch (const std::bad_alloc &) {
+                } catch (const std::bad_alloc &) {
                   VMOUSE_LOG(error) << "vmouse: Could not allocate HID feature report buffer"sv;
                   CloseHandle(write_handle);
                   CloseHandle(h);
@@ -557,13 +576,13 @@ namespace platf {
        * Called from the flush thread or for non-movement reports.
        */
       bool
-      sendReportDirect(uint8_t buttons, int16_t dx, int16_t dy, int8_t sv, int8_t sh) {
+        sendReportDirect(uint8_t buttons, int16_t dx, int16_t dy, int8_t sv, int8_t sh) {
         std::lock_guard<std::mutex> send_lk(send_mutex);
         return sendReportDirectLocked(buttons, dx, dy, sv, sh);
       }
 
       bool
-      sendReportDirectLocked(uint8_t buttons, int16_t dx, int16_t dy, int8_t sv, int8_t sh) {
+        sendReportDirectLocked(uint8_t buttons, int16_t dx, int16_t dy, int8_t sv, int8_t sh) {
         const auto clear_button_state = [this]() {
           std::lock_guard<std::mutex> state_lk(state_mutex);
           buttonState = 0;
@@ -606,7 +625,8 @@ namespace platf {
         BOOL result = HidD_SetFeature(
           hDevice,
           static_cast<PVOID>(feature_report_buffer.data()),
-          static_cast<ULONG>(feature_report_buffer.size()));
+          static_cast<ULONG>(feature_report_buffer.size())
+        );
 
         if (!result) {
           const DWORD err = GetLastError();
@@ -628,7 +648,8 @@ namespace platf {
                 HidD_SetFeature(
                   hDevice,
                   static_cast<PVOID>(feature_report_buffer.data()),
-                  static_cast<ULONG>(feature_report_buffer.size()))) {
+                  static_cast<ULONG>(feature_report_buffer.size())
+                )) {
               return true;
             }
             // The reopened handle also failed. Close it so callers reliably
@@ -650,19 +671,21 @@ namespace platf {
     // device_t Methods
     // ========================================================================
 
-    device_t::device_t(): impl(std::make_unique<impl_t>()) {}
+    device_t::device_t():
+        impl(std::make_unique<impl_t>()) {}
+
     device_t::~device_t() = default;
     device_t::device_t(device_t &&other) noexcept = default;
     device_t &
-    device_t::operator=(device_t &&other) noexcept = default;
+      device_t::operator=(device_t &&other) noexcept = default;
 
     bool
-    device_t::is_available() const {
+      device_t::is_available() const {
       return impl && impl->device_available.load(std::memory_order_acquire);
     }
 
     bool
-    device_t::move(int32_t delta_x, int32_t delta_y) {
+      device_t::move(int32_t delta_x, int32_t delta_y) {
       if (!impl || !impl->device_available.load(std::memory_order_acquire)) {
         return false;
       }
@@ -695,8 +718,10 @@ namespace platf {
     }
 
     bool
-    device_t::button(uint8_t button_mask, bool release) {
-      if (!impl) return false;
+      device_t::button(uint8_t button_mask, bool release) {
+      if (!impl) {
+        return false;
+      }
 
       // Keep extraction and transmission serialized with the flush worker so
       // a failed report can discard only its own pending remainder.
@@ -751,8 +776,10 @@ namespace platf {
     }
 
     bool
-    device_t::scroll(int8_t distance) {
-      if (!impl) return false;
+      device_t::scroll(int8_t distance) {
+      if (!impl) {
+        return false;
+      }
 
       uint8_t buttons;
       {
@@ -763,8 +790,10 @@ namespace platf {
     }
 
     bool
-    device_t::hscroll(int8_t distance) {
-      if (!impl) return false;
+      device_t::hscroll(int8_t distance) {
+      if (!impl) {
+        return false;
+      }
 
       uint8_t buttons;
       {
@@ -775,9 +804,10 @@ namespace platf {
     }
 
     bool
-    device_t::send_report(uint8_t buttons, int16_t delta_x, int16_t delta_y,
-      int8_t scroll_v, int8_t scroll_h) {
-      if (!impl) return false;
+      device_t::send_report(uint8_t buttons, int16_t delta_x, int16_t delta_y, int8_t scroll_v, int8_t scroll_h) {
+      if (!impl) {
+        return false;
+      }
 
       {
         std::lock_guard<std::mutex> lk(impl->state_mutex);
@@ -791,7 +821,7 @@ namespace platf {
     // ========================================================================
 
     device_t
-    create() {
+      create() {
       device_t dev;
       if (!dev.impl->open()) {
         VMOUSE_LOG(info) << "vmouse: Virtual mouse driver not available, "
@@ -804,33 +834,46 @@ namespace platf {
     }
 
     bool
-    is_driver_installed() {
+      is_driver_installed() {
       GUID hidGuid;
       HidD_GetHidGuid(&hidGuid);
 
       HDEVINFO devInfoSet = SetupDiGetClassDevsW(
-        &hidGuid, NULL, NULL,
-        DIGCF_PRESENT | DIGCF_DEVICEINTERFACE);
+        &hidGuid,
+        NULL,
+        NULL,
+        DIGCF_PRESENT | DIGCF_DEVICEINTERFACE
+      );
 
-      if (devInfoSet == INVALID_HANDLE_VALUE) return false;
+      if (devInfoSet == INVALID_HANDLE_VALUE) {
+        return false;
+      }
 
       bool found = false;
       SP_DEVICE_INTERFACE_DATA devInterfaceData;
       devInterfaceData.cbSize = sizeof(SP_DEVICE_INTERFACE_DATA);
 
       for (DWORD i = 0;
-        SetupDiEnumDeviceInterfaces(devInfoSet, NULL, &hidGuid, i, &devInterfaceData);
-        i++) {
+           SetupDiEnumDeviceInterfaces(devInfoSet, NULL, &hidGuid, i, &devInterfaceData);
+           i++) {
         DWORD requiredSize = 0;
         SetupDiGetDeviceInterfaceDetailW(devInfoSet, &devInterfaceData, NULL, 0, &requiredSize, NULL);
-        if (requiredSize == 0) continue;
+        if (requiredSize == 0) {
+          continue;
+        }
 
         auto detailBuf = std::make_unique<BYTE[]>(requiredSize);
         auto *detail = reinterpret_cast<PSP_DEVICE_INTERFACE_DETAIL_DATA_W>(detailBuf.get());
         detail->cbSize = sizeof(SP_DEVICE_INTERFACE_DETAIL_DATA_W);
 
         if (!SetupDiGetDeviceInterfaceDetailW(
-              devInfoSet, &devInterfaceData, detail, requiredSize, NULL, NULL)) {
+              devInfoSet,
+              &devInterfaceData,
+              detail,
+              requiredSize,
+              NULL,
+              NULL
+            )) {
           continue;
         }
 
@@ -841,9 +884,12 @@ namespace platf {
           NULL,
           OPEN_EXISTING,
           0,
-          NULL);
+          NULL
+        );
 
-        if (h == INVALID_HANDLE_VALUE) continue;
+        if (h == INVALID_HANDLE_VALUE) {
+          continue;
+        }
 
         HIDD_ATTRIBUTES attrs;
         attrs.Size = sizeof(HIDD_ATTRIBUTES);

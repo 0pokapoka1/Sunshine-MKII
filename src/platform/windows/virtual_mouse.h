@@ -10,10 +10,10 @@
 #pragma once
 
 #include <array>
-#include <vector>
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace platf {
   namespace vmouse {
@@ -36,33 +36,34 @@ namespace platf {
       using output_report_t = std::array<uint8_t, 8>;
 
       output_report_t
-      build_output_report(uint8_t buttons, int16_t delta_x, int16_t delta_y,
-                          int8_t scroll_v, int8_t scroll_h);
+        build_output_report(uint8_t buttons, int16_t delta_x, int16_t delta_y, int8_t scroll_v, int8_t scroll_h);
 
       bool
-      populate_feature_report_buffer(
-        const output_report_t &report,
-        std::vector<uint8_t> &buffer);
+        populate_feature_report_buffer(
+          const output_report_t &report,
+          std::vector<uint8_t> &buffer
+        );
 
       uint8_t
-      apply_button_transition(uint8_t current_buttons, uint8_t button_mask,
-                              bool release);
+        apply_button_transition(uint8_t current_buttons, uint8_t button_mask, bool release);
 
       bool
-      should_fallback_button_release(
-        bool fallback_was_pressed,
-        bool zako_was_pressed,
-        bool zako_release_sent);
+        should_fallback_button_release(
+          bool fallback_was_pressed,
+          bool zako_was_pressed,
+          bool zako_release_sent
+        );
 
       bool
-      should_attempt_immediate_reopen(unsigned long err);
+        should_attempt_immediate_reopen(unsigned long err);
 
       int16_t
-      take_relative_delta(int64_t &remaining);
+        take_relative_delta(int64_t &remaining);
 
       void
-      discard_captured_delta(int64_t &accumulated, int64_t captured);
+        discard_captured_delta(int64_t &accumulated, int64_t captured);
     }  // namespace detail
+
     /** @endcond */
 
     /**
@@ -100,7 +101,7 @@ namespace platf {
        * @return true if the HID device is open and ready.
        */
       bool
-      is_available() const;
+        is_available() const;
 
       /**
        * @brief Send a relative mouse movement.
@@ -109,7 +110,7 @@ namespace platf {
        * @return true on success.
        */
       bool
-      move(int32_t delta_x, int32_t delta_y);
+        move(int32_t delta_x, int32_t delta_y);
 
       /**
        * @brief Press or release a mouse button.
@@ -118,7 +119,7 @@ namespace platf {
        * @return true on success.
        */
       bool
-      button(uint8_t button_mask, bool release);
+        button(uint8_t button_mask, bool release);
 
       /**
        * @brief Send vertical scroll.
@@ -126,7 +127,7 @@ namespace platf {
        * @return true on success.
        */
       bool
-      scroll(int8_t distance);
+        scroll(int8_t distance);
 
       /**
        * @brief Send horizontal scroll.
@@ -134,7 +135,7 @@ namespace platf {
        * @return true on success.
        */
       bool
-      hscroll(int8_t distance);
+        hscroll(int8_t distance);
 
       /**
        * @brief Send a combined mouse report (movement + buttons + scroll).
@@ -150,8 +151,7 @@ namespace platf {
        * @return true on success.
        */
       bool
-      send_report(uint8_t buttons, int16_t delta_x, int16_t delta_y,
-                  int8_t scroll_v, int8_t scroll_h);
+        send_report(uint8_t buttons, int16_t delta_x, int16_t delta_y, int8_t scroll_v, int8_t scroll_h);
 
     private:
       /** @cond INTERNAL */
@@ -167,14 +167,14 @@ namespace platf {
      * @return A device_t instance. Check is_available() to see if connection succeeded.
      */
     device_t
-    create();
+      create();
 
     /**
      * @brief Check if the virtual mouse driver is installed on the system.
      * @return true if the driver device is found.
      */
     bool
-    is_driver_installed();
+      is_driver_installed();
 
   }  // namespace vmouse
 }  // namespace platf
