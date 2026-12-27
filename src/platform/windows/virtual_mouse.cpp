@@ -644,12 +644,7 @@ namespace platf {
             // open() allocates a fresh, zeroed buffer. Rebuild the original
             // report before the immediate retry; otherwise the retry would send
             // an all-zero report and incorrectly report success.
-            if (detail::populate_feature_report_buffer(report, feature_report_buffer) &&
-                HidD_SetFeature(
-                  hDevice,
-                  static_cast<PVOID>(feature_report_buffer.data()),
-                  static_cast<ULONG>(feature_report_buffer.size())
-                )) {
+            if (detail::populate_feature_report_buffer(report, feature_report_buffer) && HidD_SetFeature(hDevice, static_cast<PVOID>(feature_report_buffer.data()), static_cast<ULONG>(feature_report_buffer.size()))) {
               return true;
             }
             // The reopened handle also failed. Close it so callers reliably
