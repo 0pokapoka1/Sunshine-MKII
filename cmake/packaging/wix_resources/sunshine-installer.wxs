@@ -40,7 +40,7 @@
     <util:CloseApplication Id="CloseFoundationSunshine"
                              Target="sunshine.exe"
                              CloseMessage="no"
-                             ElevatedCloseMessage="no"
+                             ElevatedCloseMessage="yes"
                              Timeout="10"
                              TerminateProcess="0"
                              RebootPrompt="no"
