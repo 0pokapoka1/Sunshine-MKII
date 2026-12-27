@@ -177,7 +177,7 @@
     <InstallExecuteSequence>
         <Custom Action="RejectFoundationInstallPathChange"
                  Before="StopServices"
-                 Condition="FOUNDATION_INSTALL_ROOT AND INSTALL_ROOT &lt;&gt; FOUNDATION_INSTALL_ROOT AND NOT WIX_UPGRADE_DETECTED AND NOT Installed" />
+                 Condition="FOUNDATION_INSTALL_ROOT AND NOT FOUNDATION_SUNSHINE_SERVICE AND NOT FOUNDATION_LEGACY_SERVICE AND INSTALL_ROOT &lt;&gt; FOUNDATION_INSTALL_ROOT AND NOT WIX_UPGRADE_DETECTED AND NOT Installed" />
         <Custom Action="ValidateFoundationSunshineServiceRoot"
                  After="RejectFoundationInstallPathChange"
                  Condition="FOUNDATION_SUNSHINE_SERVICE AND NOT WIX_UPGRADE_DETECTED AND NOT Installed" />
