@@ -102,3 +102,117 @@ foreach ($source in 'msi', 'exe') {
         throw 'Uninstall left the Sunshine executable or a visible registration behind'
     }
 }
+
+# Simulate a Foundation Inno installation in a custom path. This exercises the
+# first-migration path (no previous MSI product registration), including the
+# legacy service, Inno/NSIS uninstall records, and user data preservation.
+$foundationRoot = Join-Path $env:ProgramData 'Foundation Sunshine Migration Test'
+$foundationTools = Join-Path $foundationRoot 'tools'
+$foundationConfig = Join-Path $foundationRoot 'config'
+$foundationCredentials = Join-Path $foundationConfig 'credentials'
+$foundationCovers = Join-Path $foundationConfig 'covers'
+$foundationRegistry = 'HKLM:\SOFTWARE\AlkaidLab\Sunshine'
+$innoUninstallKey = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{B16E5C0D-7B8A-4E3B-9F1A-2D4C6E8F0A1B}_is1'
+$nsisUninstallKey64 = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Sunshine'
+$nsisUninstallKey32 = 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\Sunshine'
+
+if (Get-Service -Name SunshineService -ErrorAction SilentlyContinue) {
+    throw 'A SunshineService remained after the release-to-PR uninstall tests.'
+}
+if (Test-Path -LiteralPath $foundationRegistry) {
+    throw 'The Foundation install-directory registry key unexpectedly exists before migration testing.'
+}
+
+try {
+    New-Item -ItemType Directory -Path $foundationTools, $foundationCredentials, $foundationCovers -Force | Out-Null
+    [IO.File]::WriteAllText((Join-Path $foundationRoot 'sunshine.exe'), 'foundation-placeholder')
+    [IO.File]::WriteAllText((Join-Path $foundationTools 'sunshinesvc.exe'), 'foundation-service-placeholder')
+    [IO.File]::WriteAllText((Join-Path $foundationRoot 'unins000.exe'), 'inno-uninstaller')
+    [IO.File]::WriteAllText((Join-Path $foundationRoot 'unins000.dat'), 'inno-uninstaller-data')
+    [IO.File]::WriteAllText((Join-Path $foundationRoot 'unins000.msg'), 'inno-uninstaller-messages')
+    [IO.File]::WriteAllText((Join-Path $foundationRoot 'Uninstall.exe'), 'legacy-nsis-uninstaller')
+
+    $configFile = Join-Path $foundationConfig 'sunshine.conf'
+    $credentialFixture = Join-Path $foundationCredentials 'migration-fixture.txt'
+    $coverFixture = Join-Path $foundationCovers 'cover.png'
+    [IO.File]::WriteAllText($configFile, "# Foundation migration fixture" + [Environment]::NewLine)
+    [IO.File]::WriteAllText($credentialFixture, 'pairing-data-fixture')
+    [IO.File]::WriteAllText($coverFixture, 'cover-data-fixture')
+    $configHash = (Get-FileHash -LiteralPath $configFile -Algorithm SHA256).Hash
+    $credentialHash = (Get-FileHash -LiteralPath $credentialFixture -Algorithm SHA256).Hash
+    $coverHash = (Get-FileHash -LiteralPath $coverFixture -Algorithm SHA256).Hash
+
+    New-Item -Path $foundationRegistry -Force | Out-Null
+    New-ItemProperty -Path $foundationRegistry -Name InstallDir -Value $foundationRoot -PropertyType String -Force | Out-Null
+
+    foreach ($key in @($innoUninstallKey, $nsisUninstallKey64, $nsisUninstallKey32)) {
+        New-Item -Path $key -Force | Out-Null
+        New-ItemProperty -Path $key -Name DisplayName -Value 'Sunshine' -PropertyType String -Force | Out-Null
+    }
+    New-ItemProperty -Path $innoUninstallKey -Name UninstallString -Value ('"' + (Join-Path $foundationRoot 'unins000.exe') + '"') -PropertyType String -Force | Out-Null
+    New-ItemProperty -Path $nsisUninstallKey64 -Name UninstallString -Value ('"' + (Join-Path $foundationRoot 'Uninstall.exe') + '"') -PropertyType String -Force | Out-Null
+    New-ItemProperty -Path $nsisUninstallKey32 -Name UninstallString -Value ('"' + (Join-Path $foundationRoot 'Uninstall.exe') + '"') -PropertyType String -Force | Out-Null
+
+    New-Service -Name SunshineService -BinaryPathName ('"' + (Join-Path $foundationTools 'sunshinesvc.exe') + '"') -StartupType Automatic -DisplayName 'Sunshine Service' | Out-Null
+
+    Invoke-Setup -File $installer -Arguments @('-quiet', '-norestart', '-log', 'foundation-migration.log') -Log 'foundation-migration.log'
+
+    $entries = @(Get-SunshineRegistration)
+    if ($entries.Count -ne 1 -or $entries[0].DisplayVersion -ne $version.ToString()) {
+        throw "Foundation migration left duplicate or missing Sunshine registrations: $($entries.DisplayVersion)"
+    }
+    $migratedExe = Join-Path $foundationRoot 'sunshine.exe'
+    if (-not (Test-Path -LiteralPath $migratedExe) -or (Get-Item $migratedExe).VersionInfo.FileVersionRaw -ne $version) {
+        throw 'The unified installer did not upgrade in place to the registered Foundation directory.'
+    }
+    $service = Get-CimInstance Win32_Service -Filter "Name='SunshineService'"
+    if (-not $service -or $service.PathName -notlike ('*' + $foundationTools + '\sunshinesvc.exe*') -or $service.StartMode -ne 'Auto') {
+        throw "Foundation service migration did not preserve the install root/startup mode: $($service.PathName)"
+    }
+    if ((Get-Service -Name SunshineService).Status -ne 'Running') {
+        throw 'SunshineService did not start after Foundation migration.'
+    }
+
+    foreach ($name in @('unins000.exe', 'unins000.dat', 'unins000.msg', 'Uninstall.exe')) {
+        if (Test-Path -LiteralPath (Join-Path $foundationRoot $name)) {
+            throw "Legacy uninstaller file was not removed: $name"
+        }
+    }
+    foreach ($key in @($innoUninstallKey, $nsisUninstallKey64, $nsisUninstallKey32)) {
+        if (Test-Path -LiteralPath $key) {
+            throw "Legacy uninstall registry key was not removed: $key"
+        }
+    }
+    $retainedInstallDir = (Get-ItemProperty -Path $foundationRegistry -Name InstallDir).InstallDir
+    if ($retainedInstallDir -ne $foundationRoot) {
+        throw 'The Foundation InstallDir migration hint was not retained.'
+    }
+    if ((Get-FileHash -LiteralPath $configFile -Algorithm SHA256).Hash -ne $configHash -or
+        (Get-FileHash -LiteralPath $credentialFixture -Algorithm SHA256).Hash -ne $credentialHash -or
+        (Get-FileHash -LiteralPath $coverFixture -Algorithm SHA256).Hash -ne $coverHash) {
+        throw 'Foundation config, credentials, or cover data changed during migration.'
+    }
+
+    Invoke-Setup -File $installer -Arguments @('-quiet', '-uninstall', '-norestart', '-log', 'foundation-uninstall.log') -Log 'foundation-uninstall.log'
+    if (Get-SunshineRegistration) {
+        throw 'Foundation migration test uninstall left a visible Sunshine registration.'
+    }
+    if (Get-Service -Name SunshineService -ErrorAction SilentlyContinue) {
+        throw 'Foundation migration test uninstall left SunshineService registered.'
+    }
+} finally {
+    try {
+        Invoke-Setup -File $installer -Arguments @('-quiet', '-uninstall', '-norestart', '-log', 'foundation-cleanup.log') -Log 'foundation-cleanup.log'
+    } catch {}
+    $remainingService = Get-Service -Name SunshineService -ErrorAction SilentlyContinue
+    if ($remainingService) {
+        if ($remainingService.Status -ne 'Stopped') {
+            Stop-Service -Name SunshineService -Force -ErrorAction SilentlyContinue
+        }
+        & "$env:SystemRoot\System32\sc.exe" delete SunshineService | Out-Null
+    }
+    foreach ($key in @($innoUninstallKey, $nsisUninstallKey64, $nsisUninstallKey32, $foundationRegistry)) {
+        Remove-Item -LiteralPath $key -Recurse -Force -ErrorAction SilentlyContinue
+    }
+    Remove-Item -LiteralPath $foundationRoot -Recurse -Force -ErrorAction SilentlyContinue
+}
