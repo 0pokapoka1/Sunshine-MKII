@@ -81,6 +81,20 @@ try {
     $serviceStopIndex = $vmouseInstall.IndexOf("Stopping Sunshine service...")
     Assert-True ($sameDriverSkipIndex -ge 0 -and $serviceStopIndex -gt $sameDriverSkipIndex) "An already-current Zako driver can be re-enumerated before the skip path."
     Assert-True ($vmouseUninstall.Contains("Retaining the Zako test-signing certificate")) "Full uninstall may remove a machine-wide certificate shared by other drivers."
+    foreach ($serviceName in @("SunshineService", "sunshinesvc")) {
+        $installStopCall = "call :stop_service_if_running $serviceName"
+        $uninstallStopCall = "call :stop_service_if_running $serviceName"
+        Assert-True ($vmouseInstall.Contains($installStopCall)) "Zako driver replacement does not stop and verify $serviceName before HID changes."
+        Assert-True ($vmouseUninstall.Contains($uninstallStopCall)) "Zako driver removal does not stop and verify $serviceName before HID changes."
+    }
+    $installLegacyStopIndex = $vmouseInstall.IndexOf("call :stop_service_if_running sunshinesvc LEGACY_SERVICE_WAS_RUNNING")
+    $installDriverMutationIndex = $vmouseInstall.IndexOf("echo Cleaning up existing Virtual Mouse driver...")
+    $uninstallLegacyStopIndex = $vmouseUninstall.IndexOf("call :stop_service_if_running sunshinesvc LEGACY_SERVICE_WAS_RUNNING")
+    $uninstallDriverMutationIndex = $vmouseUninstall.IndexOf("echo Removing all Virtual Mouse devices via nefcon...")
+    Assert-True ($installLegacyStopIndex -ge 0 -and $installDriverMutationIndex -gt $installLegacyStopIndex) "Driver replacement can mutate HID before the legacy Sunshine service is stopped."
+    Assert-True ($uninstallLegacyStopIndex -ge 0 -and $uninstallDriverMutationIndex -gt $uninstallLegacyStopIndex) "Driver removal can mutate HID before the legacy Sunshine service is stopped."
+    Assert-True ($vmouseInstall.Contains('if "!LEGACY_SERVICE_WAS_RUNNING!"=="1"')) "Driver replacement does not restore the legacy service if it was running."
+    Assert-True ($vmouseUninstall.Contains('if "!NO_RESTART!"=="0" if "!LEGACY_SERVICE_WAS_RUNNING!"=="1"')) "Standalone driver cleanup does not restore the legacy service if it was running."
     $setupScript = Get-Content -LiteralPath (Join-Path $repoRoot "src_assets\windows\misc\sunshine-setup.ps1") -Raw
     $elevationPreserveIndex = $setupScript.IndexOf('if ($PreserveVmouseDriver)')
     $elevationLaunchIndex = $setupScript.IndexOf('Start-Process (Join-Path $PSHOME "powershell.exe")')
