@@ -29,6 +29,30 @@
                       Type="raw"
                       Bitness="always64" />
     </Property>
+    <Property Id="FOUNDATION_INNO_UNINSTALL" Secure="yes">
+      <RegistrySearch Id="SearchFoundationInnoUninstall"
+                      Root="HKLM"
+                      Key="Software\Microsoft\Windows\CurrentVersion\Uninstall\{B16E5C0D-7B8A-4E3B-9F1A-2D4C6E8F0A1B}_is1"
+                      Name="UninstallString"
+                      Type="raw"
+                      Bitness="always64" />
+    </Property>
+    <Property Id="FOUNDATION_NSIS_UNINSTALL" Secure="yes">
+      <RegistrySearch Id="SearchFoundationNsisUninstall"
+                      Root="HKLM"
+                      Key="Software\Microsoft\Windows\CurrentVersion\Uninstall\Sunshine"
+                      Name="UninstallString"
+                      Type="raw"
+                      Bitness="always64" />
+    </Property>
+    <Property Id="FOUNDATION_NSIS_UNINSTALL_32" Secure="yes">
+      <RegistrySearch Id="SearchFoundationNsisUninstall32"
+                      Root="HKLM"
+                      Key="Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\Sunshine"
+                      Name="UninstallString"
+                      Type="raw"
+                      Bitness="always64" />
+    </Property>
     <util:CloseApplication Id="CloseFoundationSunshineGui"
                              Target="sunshine-gui.exe"
                              CloseMessage="no"
@@ -77,17 +101,44 @@
                         Stop="install"
                         Wait="yes" />
       </Component>
-      <Component Id="FoundationUninstallCleanup" Guid="*" Condition="(FOUNDATION_INSTALL_ROOT OR FOUNDATION_SUNSHINE_SERVICE OR FOUNDATION_LEGACY_SERVICE) AND NOT WIX_UPGRADE_DETECTED AND NOT Installed">
+      <Component Id="FoundationUninstallerFilesCleanup" Guid="*" Condition="(FOUNDATION_INSTALL_ROOT OR FOUNDATION_SUNSHINE_SERVICE OR FOUNDATION_LEGACY_SERVICE) AND NOT WIX_UPGRADE_DETECTED AND NOT Installed">
         <RegistryValue Root="HKLM"
                        Key="Software\LizardByte\Sunshine"
-                       Name="foundation_uninstall_cleanup"
+                       Name="foundation_uninstaller_files_cleanup"
                        Type="integer"
                        Value="1"
                        KeyPath="yes" />
-        <RemoveFile Id="RemoveFoundationUninstaller" Name="Uninstall.exe" On="install" />
-        <RemoveRegistryKey Id="RemoveFoundationUninstallEntry"
+        <RemoveFile Id="RemoveFoundationNsisUninstaller" Name="Uninstall.exe" On="install" />
+        <RemoveFile Id="RemoveFoundationInnoUninstaller" Name="unins000.exe" On="install" />
+        <RemoveFile Id="RemoveFoundationInnoUninstallerData" Name="unins000.dat" On="install" />
+        <RemoveFile Id="RemoveFoundationInnoUninstallerMessage" Name="unins000.msg" On="install" />
+      </Component>
+      <Component Id="FoundationInnoUninstallRegistryCleanup" Guid="*" Condition="FOUNDATION_INNO_UNINSTALL AND (FOUNDATION_INSTALL_ROOT OR FOUNDATION_SUNSHINE_SERVICE OR FOUNDATION_LEGACY_SERVICE) AND NOT WIX_UPGRADE_DETECTED AND NOT Installed">
+        <RegistryValue Root="HKLM"
+                       Key="Software\LizardByte\Sunshine"
+                       Name="foundation_inno_uninstall_registry_cleanup"
+                       Type="integer"
+                       Value="1"
+                       KeyPath="yes" />
+        <RemoveRegistryKey Id="RemoveFoundationInnoUninstallEntry"
+                           Root="HKLM"
+                           Key="Software\Microsoft\Windows\CurrentVersion\Uninstall\{B16E5C0D-7B8A-4E3B-9F1A-2D4C6E8F0A1B}_is1"
+                           Action="removeOnInstall" />
+      </Component>
+      <Component Id="FoundationNsisUninstallRegistryCleanup" Guid="*" Condition="(FOUNDATION_NSIS_UNINSTALL OR FOUNDATION_NSIS_UNINSTALL_32) AND (FOUNDATION_INSTALL_ROOT OR FOUNDATION_SUNSHINE_SERVICE OR FOUNDATION_LEGACY_SERVICE) AND NOT WIX_UPGRADE_DETECTED AND NOT Installed">
+        <RegistryValue Root="HKLM"
+                       Key="Software\LizardByte\Sunshine"
+                       Name="foundation_nsis_uninstall_registry_cleanup"
+                       Type="integer"
+                       Value="1"
+                       KeyPath="yes" />
+        <RemoveRegistryKey Id="RemoveFoundationNsisUninstallEntry"
                            Root="HKLM"
                            Key="Software\Microsoft\Windows\CurrentVersion\Uninstall\Sunshine"
+                           Action="removeOnInstall" />
+        <RemoveRegistryKey Id="RemoveFoundationNsisUninstallEntry32"
+                           Root="HKLM"
+                           Key="Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\Sunshine"
                            Action="removeOnInstall" />
       </Component>
     </DirectoryRef>
@@ -205,7 +256,9 @@
        <ComponentRef Id="SupportShortcut" />
        <ComponentRef Id="FoundationSunshineServiceControl" />
        <ComponentRef Id="FoundationLegacyServiceControl" />
-       <ComponentRef Id="FoundationUninstallCleanup" />
+       <ComponentRef Id="FoundationUninstallerFilesCleanup" />
+       <ComponentRef Id="FoundationInnoUninstallRegistryCleanup" />
+       <ComponentRef Id="FoundationNsisUninstallRegistryCleanup" />
     </Feature>
   </Fragment>
 </Wix>
