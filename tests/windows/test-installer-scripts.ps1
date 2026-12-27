@@ -59,7 +59,7 @@ try {
     Assert-True ($wixInstaller.Contains('Id="CA_SunshineUninstallUpgrade"') -and $wixInstaller.Contains("-PreserveVmouseDriver")) "WiX major upgrade does not preserve the Zako driver."
     Assert-True ($wixInstaller.Contains('Id="CA_SunshineUninstall"') -and $wixInstaller.Contains('Before="RemoveFiles"')) "WiX full-uninstall cleanup is not scheduled before file removal."
     Assert-True ($wixInstaller.Contains("UPGRADINGPRODUCTCODE")) "WiX does not distinguish major upgrade from full uninstall."
-    Assert-True ($windowsPackaging -match 'if\(CMAKE_SYSTEM_PROCESSOR MATCHES "AMD64"\)\s*include\(\$\{CMAKE_MODULE_PATH\}/packaging/zako_vmouse\.cmake\)') "Zako package is not restricted to AMD64."
+    Assert-True ($windowsPackaging.Contains('if(CMAKE_SYSTEM_PROCESSOR MATCHES "AMD64")') -and $windowsPackaging.Contains('include(${CMAKE_MODULE_PATH}/packaging/zako_vmouse.cmake)')) "Zako package is not restricted to AMD64."
     Assert-True ($vmouseInstall.Contains("DEVPKEY_Device_DriverVersion") -and $vmouseInstall.Contains("The bundled Virtual Mouse driver version is already active; skipping the reinstall.")) "Zako install does not verify and preserve an already-current device."
     Assert-True ($vmouseUninstall.Contains("Retaining the Zako test-signing certificate")) "Full uninstall may remove a machine-wide certificate shared by other drivers."
     $setupScript = Get-Content -LiteralPath (Join-Path $repoRoot "src_assets\windows\misc\sunshine-setup.ps1") -Raw
