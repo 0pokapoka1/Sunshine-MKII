@@ -554,6 +554,18 @@ jobs:
         shell: pwsh
         run: ./tests/scripts/test_windows_installer.ps1
 
+      - name: Upload Windows installer diagnostics
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: windows-installer-diagnostics
+          path: |
+            *.log
+            packages/**/*.log
+            extracted/**/*.log
+          if-no-files-found: warn
+          retention-days: 7
+
       - name: Upload unified Windows installer
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
