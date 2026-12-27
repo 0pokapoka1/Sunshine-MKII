@@ -30,21 +30,24 @@ function Get-ServiceState {
     if (-not $match.Success) { throw "Could not determine the state of service $Name." }
     return $match.Groups[1].Value
 }
-function Stop-AndRemoveService {
+function Stop-ServiceOnly {
     param([string]$Name)
     $state = Get-ServiceState $Name
-    if ($null -eq $state) { return }
-    if ($state -ne "STOPPED") {
-        & "$env:SystemRoot\System32\sc.exe" stop $Name | Out-Null
-        if ($LASTEXITCODE -ne 0 -and (Get-ServiceState $Name) -ne "STOPPED") {
-            throw "Could not stop service $Name."
-        }
-        $deadline = (Get-Date).AddSeconds(30)
-        while ((Get-ServiceState $Name) -ne "STOPPED") {
-            if ((Get-Date) -ge $deadline) { throw "Timed out waiting for service $Name to stop." }
-            Start-Sleep -Milliseconds 500
-        }
+    if ($null -eq $state -or $state -eq "STOPPED") { return }
+    & "$env:SystemRoot\System32\sc.exe" stop $Name | Out-Null
+    if ($LASTEXITCODE -ne 0 -and (Get-ServiceState $Name) -ne "STOPPED") {
+        throw "Could not stop service $Name."
     }
+    $deadline = (Get-Date).AddSeconds(30)
+    while ((Get-ServiceState $Name) -ne "STOPPED") {
+        if ((Get-Date) -ge $deadline) { throw "Timed out waiting for service $Name to stop." }
+        Start-Sleep -Milliseconds 500
+    }
+}
+function Stop-AndRemoveService {
+    param([string]$Name)
+    Stop-ServiceOnly -Name $Name
+    if ($null -eq (Get-ServiceState $Name)) { return }
     Invoke-Sc @("delete", $Name)
     $deadline = (Get-Date).AddSeconds(30)
     while ($null -ne (Get-ServiceState $Name)) {
@@ -123,7 +126,15 @@ try {
         default { "demand" }
     }
 
-    Stop-AndRemoveService -Name $legacyName
+    # Keep the legacy service registration until the replacement has been
+    # configured, started, and verified. Removing it first made a failed
+    # upgrade capable of leaving the machine without its previous service.
+    $legacyInitialState = Get-ServiceState $legacyName
+    $legacyWasRunning = ($legacyInitialState -eq "RUNNING")
+    if ($null -ne $legacyInitialState) {
+        Stop-ServiceOnly -Name $legacyName
+    }
+
     $existing = Get-ServiceState $serviceName
     if ($null -ne $existing) {
         $previousConfiguration = Get-ServiceConfiguration -Name $serviceName
@@ -170,6 +181,18 @@ try {
         while ((Get-ServiceState $serviceName) -ne "RUNNING") {
             if ((Get-Date) -ge $deadline) { throw "Timed out waiting for $serviceName to start." }
             Start-Sleep -Milliseconds 500
+        }
+    }
+
+    # The replacement is now verified and running (or intentionally disabled).
+    # Remove the stopped legacy registration only as post-commit cleanup. A
+    # cleanup failure is non-fatal: keep the legacy service stopped and retain
+    # the working replacement rather than rolling back a successful install.
+    if ($null -ne $legacyInitialState) {
+        try {
+            Stop-AndRemoveService -Name $legacyName
+        } catch {
+            Write-Warning "The replacement service is ready, but legacy service cleanup was incomplete: $($_.Exception.Message). The legacy service was left stopped for manual cleanup."
         }
     }
 
@@ -226,6 +249,28 @@ try {
             }
         } catch {
             Write-Warning "The previous SunshineService configuration could not be fully restored: $($_.Exception.Message)"
+        }
+    }
+
+    # If the replacement failed before commit, restore the legacy service's
+    # previous running state. Its registration and start configuration were
+    # deliberately retained above so this recovery remains possible.
+    if ($legacyWasRunning -and $null -ne (Get-ServiceState $legacyName)) {
+        try {
+            $legacyState = Get-ServiceState $legacyName
+            if ($legacyState -ne "RUNNING") {
+                & "$env:SystemRoot\System32\sc.exe" start $legacyName | Out-Null
+                if ($LASTEXITCODE -ne 0 -and (Get-ServiceState $legacyName) -ne "RUNNING") {
+                    throw "Could not restart legacy service $legacyName."
+                }
+                $deadline = (Get-Date).AddSeconds(30)
+                while ((Get-ServiceState $legacyName) -ne "RUNNING") {
+                    if ((Get-Date) -ge $deadline) { throw "Timed out restarting legacy service $legacyName." }
+                    Start-Sleep -Milliseconds 500
+                }
+            }
+        } catch {
+            Write-Warning "The legacy service could not be restored to its previous running state: $($_.Exception.Message)"
         }
     }
 
