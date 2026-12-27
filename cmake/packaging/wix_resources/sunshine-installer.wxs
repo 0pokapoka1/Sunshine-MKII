@@ -62,6 +62,13 @@
     <CustomAction Id="CA_SunshineUninstallUpgrade" Directory="INSTALL_ROOT" ExeCommand="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -ExecutionPolicy Bypass -File &quot;[INSTALL_ROOT]scripts\sunshine-setup.ps1&quot; -Action uninstall -PreserveVmouseDriver" Execute="deferred" Return="check" Impersonate="no" />
     <CustomAction Id="CA_SunshineUninstallUpgradeSilent" Directory="INSTALL_ROOT" ExeCommand="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -WindowStyle Hidden -NoProfile -ExecutionPolicy Bypass -File &quot;[INSTALL_ROOT]scripts\sunshine-setup.ps1&quot; -Action uninstall -Silent -PreserveVmouseDriver" Execute="deferred" Return="check" Impersonate="no" />
 
+    <!-- Preserve upstream downgrade/repair behavior before MSI file costing. -->
+    <SetProperty Id="REINSTALLMODE"
+                 Value="amus"
+                 Before="CostInitialize"
+                 Sequence="both"
+                 Condition="WIX_UPGRADE_DETECTED AND NOT Installed" />
+
     <InstallExecuteSequence>
         <!-- Run installation script after files are installed -->
         <!-- UILevel > 3 means Full UI (interactive), UILevel <= 3 means Silent/Basic UI -->
