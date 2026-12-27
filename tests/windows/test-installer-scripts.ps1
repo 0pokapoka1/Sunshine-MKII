@@ -129,6 +129,7 @@ try {
     # Service migration must retain the legacy registration until the new service is verified.
     $serviceInstallScript = Get-Content -LiteralPath (Join-Path $repoRoot "src_assets\windows\misc\service\install-service.ps1") -Raw
     Assert-True ($serviceInstallScript.Contains('Found = $false') -and $serviceInstallScript.Contains('Unsupported previous service start type') -and $serviceInstallScript.Contains('$previousConfiguration.StartCode') -and $serviceInstallScript.Contains('$legacyConfiguration.StartCode')) "Service installation does not preserve the existing startup mode when WiX has stopped the Foundation service."
+    Assert-True ($serviceInstallScript.Contains('DelayedAutoStart') -and $serviceInstallScript.Contains('Get-ItemProperty -LiteralPath $serviceRegistryPath')) "Service installation does not preserve the Foundation delayed-auto startup setting."
     $legacyStopIndex = $serviceInstallScript.IndexOf('Stop-ServiceOnly -Name $legacyName')
     $newServiceVerifyIndex = $serviceInstallScript.IndexOf('if (-not [string]::Equals($configuration.BinaryPath, $serviceBin')
     $legacyDeleteIndex = $serviceInstallScript.IndexOf('Stop-AndRemoveService -Name $legacyName')
