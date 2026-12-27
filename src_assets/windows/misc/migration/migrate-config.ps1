@@ -12,7 +12,7 @@ if ([string]::IsNullOrWhiteSpace($InstallRoot)) {
 $InstallRoot = [System.IO.Path]::GetFullPath($InstallRoot)
 $ConfigDir = Join-Path $InstallRoot "config"
 
-function Invoke-Icacls {
+function Invoke-IcaclsCommand {
     param([string[]]$Arguments)
     & "$env:SystemRoot\System32\icacls.exe" @Arguments
     if ($LASTEXITCODE -ne 0) {
@@ -165,7 +165,7 @@ function Merge-DirectorySafely {
     return $true
 }
 
-function Test-DirectoryMatches {
+function Test-DirectoryMatch {
     param([string]$Source, [string]$Destination)
     if (-not (Test-Path -LiteralPath $Source -PathType Container)) { return $true }
     if (-not (Test-Path -LiteralPath $Destination -PathType Container)) { return $false }
@@ -201,7 +201,7 @@ try {
     if ($Finalize) {
         $coversSource = Join-Path $InstallRoot "covers"
         $coversDestination = Join-Path $ConfigDir "covers"
-        $coversComplete = Test-DirectoryMatches -Source $coversSource -Destination $coversDestination
+        $coversComplete = Test-DirectoryMatch -Source $coversSource -Destination $coversDestination
 
         $sourceApps = Join-Path $InstallRoot "apps.json"
         $destinationApps = Join-Path $ConfigDir "apps.json"
@@ -248,7 +248,7 @@ try {
             $source = Join-Path $InstallRoot $name
             $destination = Join-Path $ConfigDir $name
             if (Test-Path -LiteralPath $source -PathType Container) {
-                if (Test-DirectoryMatches -Source $source -Destination $destination) {
+                if (Test-DirectoryMatch -Source $source -Destination $destination) {
                     Remove-Item -LiteralPath $source -Force -Recurse -ErrorAction Stop
                 } else {
                     Write-Warning "Preserving legacy directory because it does not exactly match its verified config copy: $source"
@@ -277,7 +277,7 @@ try {
         Move-FileSafely -Source (Join-Path $InstallRoot $name) -Destination (Join-Path $ConfigDir $name)
     }
 
-    $credentialsComplete = Merge-DirectorySafely -Source (Join-Path $InstallRoot "credentials") -Destination (Join-Path $ConfigDir "credentials")
+    $null = Merge-DirectorySafely -Source (Join-Path $InstallRoot "credentials") -Destination (Join-Path $ConfigDir "credentials")
     $coversComplete = Merge-DirectorySafely -Source (Join-Path $InstallRoot "covers") -Destination (Join-Path $ConfigDir "covers")
 
     $appsFile = Join-Path $ConfigDir "apps.json"
@@ -301,7 +301,11 @@ try {
     }
 
     function Set-CredentialsAcl {
+        [CmdletBinding(SupportsShouldProcess = $true)]
         param([string]$Path)
+        if (-not $PSCmdlet.ShouldProcess($Path, "Harden credentials ACL")) {
+            return
+        }
         $rootItem = Get-Item -LiteralPath $Path -Force
         if (($rootItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
             throw "Refusing to change credentials ACL through a reparse point: $Path"
@@ -312,9 +316,9 @@ try {
         if ($reparseEntries.Count -gt 0) {
             throw "Refusing to change credentials ACL because the directory contains reparse points: $Path"
         }
-        Invoke-Icacls @($Path, "/reset", "/T", "/C")
-        Invoke-Icacls @($Path, "/inheritance:r", "/T", "/C")
-        Invoke-Icacls @($Path, "/grant:r", "*S-1-5-18:(OI)(CI)(F)", "*S-1-5-32-544:(OI)(CI)(F)", "/T", "/C")
+        Invoke-IcaclsCommand @($Path, "/reset", "/T", "/C")
+        Invoke-IcaclsCommand @($Path, "/inheritance:r", "/T", "/C")
+        Invoke-IcaclsCommand @($Path, "/grant:r", "*S-1-5-18:(OI)(CI)(F)", "*S-1-5-32-544:(OI)(CI)(F)", "/T", "/C")
     }
 
     $credentials = Join-Path $ConfigDir "credentials"
