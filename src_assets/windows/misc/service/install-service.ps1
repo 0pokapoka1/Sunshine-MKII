@@ -83,15 +83,15 @@ function Get-SavedStartType {
             $found += @{ Value = $saved; Source = $candidate }
         }
     }
-    if ($found.Count -eq 0) { return @{ Value = "demand"; Sources = @() } }
+    if ($found.Count -eq 0) { return @{ Value = "demand"; Sources = @(); Found = $false } }
     $selected = $found[0]
     $conflicts = @($found | Where-Object { $_.Value -ne $selected.Value })
     if ($conflicts.Count -gt 0) {
         Write-Warning "Conflicting legacy service start-type files were found; using the highest-priority value '$($selected.Value)' and retaining all state files for recovery."
-        return @{ Value = $selected.Value; Sources = @() }
+        return @{ Value = $selected.Value; Sources = @(); Found = $true }
     }
     $sources = @($found | ForEach-Object { $_.Source })
-    return @{ Value = $selected.Value; Sources = $sources }
+    return @{ Value = $selected.Value; Sources = $sources; Found = $true }
 }
 
 try {
@@ -117,13 +117,34 @@ try {
     if ([string]::IsNullOrWhiteSpace($env:ProgramData)) { throw "ProgramData is not defined." }
     New-Item -ItemType Directory -Path $stateDir -Force | Out-Null
 
+    # Capture the existing service configuration before choosing its startup
+    # mode. WiX stops the service transactionally before replacing locked files;
+    # on first migration from Foundation there may be no saved-state file yet.
+    $existing = Get-ServiceState $serviceName
+    if ($null -ne $existing) {
+        $previousConfiguration = Get-ServiceConfiguration -Name $serviceName
+        $previousWasRunning = ($existing -eq "RUNNING")
+    }
+
     $saved = Get-SavedStartType
-    $startType = switch ($saved.Value) {
+    if ($saved.Found) {
+        $savedStartType = $saved.Value
+    } elseif ($null -ne $previousConfiguration) {
+        $savedStartType = switch ($previousConfiguration.StartCode) {
+            "2" { if ($previousConfiguration.Text -match '\\(DELAYED\\)') { "2-delayed" } else { "2" } }
+            "3" { "3" }
+            "4" { "4" }
+            default { throw "Unsupported previous service start type: $($previousConfiguration.StartCode)" }
+        }
+    } else {
+        $savedStartType = "3"
+    }
+    $startType = switch ($savedStartType) {
         "2-delayed" { "delayed-auto" }
         "2" { "auto" }
         "3" { "demand" }
         "4" { "disabled" }
-        default { "demand" }
+        default { throw "Unsupported saved service start type: $savedStartType" }
     }
 
     # Keep the legacy service registration until the replacement has been
@@ -135,10 +156,6 @@ try {
         Stop-ServiceOnly -Name $legacyName
     }
 
-    $existing = Get-ServiceState $serviceName
-    if ($null -ne $existing) {
-        $previousConfiguration = Get-ServiceConfiguration -Name $serviceName
-        $previousWasRunning = ($existing -eq "RUNNING")
         if ($existing -ne "STOPPED") {
             & "$env:SystemRoot\System32\sc.exe" stop $serviceName | Out-Null
             if ($LASTEXITCODE -ne 0 -and (Get-ServiceState $serviceName) -ne "STOPPED") {
