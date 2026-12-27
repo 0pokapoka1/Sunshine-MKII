@@ -177,18 +177,14 @@ rem The full Sunshine uninstaller passes /NoRestart because it removes the
 rem service immediately after this script. Standalone use restarts a service
 rem that was running before the driver reset.
 if "!NO_RESTART!"=="0" if "!SERVICE_WAS_RUNNING!"=="1" (
-    sc query SunshineService >nul 2>&1
-    if not errorlevel 1 (
-        echo Restarting SunshineService...
-        sc start SunshineService >nul 2>&1
-    )
+    echo Restarting SunshineService...
+    call :start_service_if_running SunshineService
+    if errorlevel 1 set "UNINSTALL_RESULT=3"
 )
 if "!NO_RESTART!"=="0" if "!LEGACY_SERVICE_WAS_RUNNING!"=="1" (
-    sc query sunshinesvc >nul 2>&1
-    if not errorlevel 1 (
-        echo Restarting legacy sunshinesvc...
-        sc start sunshinesvc >nul 2>&1
-    )
+    echo Restarting legacy sunshinesvc...
+    call :start_service_if_running sunshinesvc
+    if errorlevel 1 set "UNINSTALL_RESULT=3"
 )
 
 exit /b !UNINSTALL_RESULT!
@@ -219,7 +215,12 @@ exit /b 0
 :stop_service_if_running
 rem %~1 is the service name; %~2 receives whether it was running.
 sc query "%~1" >nul 2>&1
-if errorlevel 1 exit /b 0
+if errorlevel 1 (
+    set "SERVICE_QUERY_ERROR=!ERRORLEVEL!"
+    if "!SERVICE_QUERY_ERROR!"=="1060" exit /b 0
+    echo ERROR: Could not query service %~1 (sc.exe exit code !SERVICE_QUERY_ERROR!).
+    exit /b 1
+)
 sc query "%~1" | find /I "STOPPED" >nul 2>&1
 if errorlevel 1 (
     set "%~2=1"
@@ -227,6 +228,27 @@ if errorlevel 1 (
 )
 call :wait_for_sunshine_service_stop "%~1"
 exit /b %ERRORLEVEL%
+
+:start_service_if_running
+rem A missing service is acceptable; query errors other than 1060 are not.
+sc query "%~1" >nul 2>&1
+if errorlevel 1 (
+    set "SERVICE_QUERY_ERROR=!ERRORLEVEL!"
+    if "!SERVICE_QUERY_ERROR!"=="1060" exit /b 0
+    echo ERROR: Could not query service %~1 before restart (sc.exe exit code !SERVICE_QUERY_ERROR!).
+    exit /b 1
+)
+sc query "%~1" | find /I "RUNNING" >nul 2>&1
+if not errorlevel 1 exit /b 0
+sc start "%~1" >nul 2>&1
+for /L %%I in (1,1,30) do (
+    sc query "%~1" | find /I "RUNNING" >nul 2>&1
+    if not errorlevel 1 exit /b 0
+    timeout /t 1 /nobreak >nul 2>&1
+)
+sc query "%~1" | find /I "RUNNING" >nul 2>&1
+if errorlevel 1 exit /b 1
+exit /b 0
 
 :wait_for_sunshine_service_stop
 rem sc stop is asynchronous; do not touch HID until SCM confirms STOPPED.
