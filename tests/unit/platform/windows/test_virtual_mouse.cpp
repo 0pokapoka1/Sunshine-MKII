@@ -126,6 +126,20 @@ TEST(VMouseReportTests, FallbackButtonStateSurvivesZakoRecoveryUntilRelease) {
   EXPECT_EQ(fallback_buttons, 0);
 }
 
+TEST(VMouseReportTests, ClearPendingInputStatePreventsStaleReplayAfterReconnect) {
+  uint8_t buttons = platf::vmouse::BTN_LEFT | platf::vmouse::BTN_SIDE;
+  int64_t pending_dx = 12345;
+  int64_t pending_dy = -6789;
+  bool dirty = true;
+
+  platf::vmouse::detail::clear_pending_input_state(buttons, pending_dx, pending_dy, dirty);
+
+  EXPECT_EQ(buttons, 0);
+  EXPECT_EQ(pending_dx, 0);
+  EXPECT_EQ(pending_dy, 0);
+  EXPECT_FALSE(dirty);
+}
+
 TEST(VMouseReportTests, BuildOutputReportKeepsScrollBytesIndependent) {
   const auto report = platf::vmouse::detail::build_output_report(
     0,
