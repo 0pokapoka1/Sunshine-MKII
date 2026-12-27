@@ -16,9 +16,12 @@ endif()
 # its legacy tools/vmouse payload. Read the path it recorded before the
 # directory page so configuration and the active Zako device can be migrated.
 set(CPACK_NSIS_INSTALLER_MUI_ICON_CODE "
-!define MUI_PAGE_CUSTOMFUNCTION_PRE PreDirectoryPage
-Function PreDirectoryPage
-    StrCmp $IS_DEFAULT_INSTALLDIR '1' 0 SkipFoundationPathRead
+!define MUI_PAGE_CUSTOMFUNCTION_PRE PreWelcomePage
+Function PreWelcomePage
+    ; This code is injected before MUI_PAGE_WELCOME, so CPack's
+    ; InstallOptionsPage has not initialized $IS_DEFAULT_INSTALLDIR yet.
+    ; Detect an untouched default path directly and preserve explicit /D paths.
+    StrCmp "$INSTDIR" "@CPACK_NSIS_INSTALL_ROOT@\\@CPACK_PACKAGE_INSTALL_DIRECTORY@" 0 SkipFoundationPathRead
     Push $0
     SetRegView 64
     ReadRegStr $0 HKLM 'SOFTWARE\\AlkaidLab\\Sunshine' 'InstallDir'
@@ -27,7 +30,6 @@ Function PreDirectoryPage
 
     SetFoundationInstallPath:
     StrCpy $INSTDIR $0
-    StrCpy $IS_DEFAULT_INSTALLDIR '0'
 
     DoneFoundationPathRead:
     Pop $0
