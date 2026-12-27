@@ -13,6 +13,16 @@
         <DirectorySearch Id="VerifyFoundationInstallRoot" Path="[FOUNDATION_INSTALL_ROOT]" />
       </RegistrySearch>
     </Property>
+    <Property Id="FOUNDATION_INSTALL_ROOT_32" Secure="yes">
+      <RegistrySearch Id="SearchFoundationInstallDir32"
+                      Root="HKLM"
+                      Key="SOFTWARE\AlkaidLab\Sunshine"
+                      Name="InstallDir"
+                      Type="directory"
+                      Bitness="always32">
+        <DirectorySearch Id="VerifyFoundationInstallRoot32" Path="[FOUNDATION_INSTALL_ROOT_32]" />
+      </RegistrySearch>
+    </Property>
     <Property Id="FOUNDATION_SUNSHINE_SERVICE" Secure="yes">
       <RegistrySearch Id="SearchFoundationSunshineService"
                       Root="HKLM"
@@ -60,7 +70,7 @@
                              Timeout="10"
                              TerminateProcess="0"
                              RebootPrompt="no"
-                             Condition="(FOUNDATION_INSTALL_ROOT OR FOUNDATION_SUNSHINE_SERVICE OR FOUNDATION_LEGACY_SERVICE) AND NOT WIX_UPGRADE_DETECTED AND NOT Installed" />
+                             Condition="(FOUNDATION_INSTALL_ROOT OR FOUNDATION_INSTALL_ROOT_32 OR FOUNDATION_SUNSHINE_SERVICE OR FOUNDATION_LEGACY_SERVICE) AND NOT WIX_UPGRADE_DETECTED AND NOT Installed" />
     <util:CloseApplication Id="CloseFoundationSunshine"
                              Target="sunshine.exe"
                              CloseMessage="no"
@@ -68,13 +78,18 @@
                              Timeout="10"
                              TerminateProcess="0"
                              RebootPrompt="no"
-                             Condition="(FOUNDATION_INSTALL_ROOT OR FOUNDATION_SUNSHINE_SERVICE OR FOUNDATION_LEGACY_SERVICE) AND NOT WIX_UPGRADE_DETECTED AND NOT Installed" />
+                             Condition="(FOUNDATION_INSTALL_ROOT OR FOUNDATION_INSTALL_ROOT_32 OR FOUNDATION_SUNSHINE_SERVICE OR FOUNDATION_LEGACY_SERVICE) AND NOT WIX_UPGRADE_DETECTED AND NOT Installed" />
 
     <SetProperty Id="INSTALL_ROOT"
                  Value="[FOUNDATION_INSTALL_ROOT]"
                  Before="CostInitialize"
                  Sequence="first"
                  Condition="FOUNDATION_INSTALL_ROOT AND NOT WIX_UPGRADE_DETECTED AND NOT Installed" />
+    <SetProperty Id="INSTALL_ROOT"
+                 Value="[FOUNDATION_INSTALL_ROOT_32]"
+                 Before="CostInitialize"
+                 Sequence="first"
+                 Condition="NOT FOUNDATION_INSTALL_ROOT AND FOUNDATION_INSTALL_ROOT_32 AND NOT WIX_UPGRADE_DETECTED AND NOT Installed" />
 
     <DirectoryRef Id="INSTALL_ROOT">
       <Component Id="FoundationSunshineServiceControl" Guid="*" Condition="FOUNDATION_SUNSHINE_SERVICE AND NOT WIX_UPGRADE_DETECTED AND NOT Installed">
@@ -101,7 +116,7 @@
                         Stop="install"
                         Wait="yes" />
       </Component>
-      <Component Id="FoundationUninstallerFilesCleanup" Guid="*" Condition="(FOUNDATION_INSTALL_ROOT OR FOUNDATION_SUNSHINE_SERVICE OR FOUNDATION_LEGACY_SERVICE) AND NOT WIX_UPGRADE_DETECTED AND NOT Installed">
+      <Component Id="FoundationUninstallerFilesCleanup" Guid="*" Condition="(FOUNDATION_INSTALL_ROOT OR FOUNDATION_INSTALL_ROOT_32 OR FOUNDATION_SUNSHINE_SERVICE OR FOUNDATION_LEGACY_SERVICE) AND NOT WIX_UPGRADE_DETECTED AND NOT Installed">
         <RegistryValue Root="HKLM"
                        Key="Software\LizardByte\Sunshine"
                        Name="foundation_uninstaller_files_cleanup"
@@ -112,8 +127,13 @@
         <RemoveFile Id="RemoveFoundationInnoUninstaller" Name="unins000.exe" On="install" />
         <RemoveFile Id="RemoveFoundationInnoUninstallerData" Name="unins000.dat" On="install" />
         <RemoveFile Id="RemoveFoundationInnoUninstallerMessage" Name="unins000.msg" On="install" />
+        <RemoveRegistryValue Id="RemoveFoundationInstallDirValue"
+                             Root="HKLM"
+                             Key="SOFTWARE\AlkaidLab\Sunshine"
+                             Name="InstallDir"
+                             Action="removeOnInstall" />
       </Component>
-      <Component Id="FoundationInnoUninstallRegistryCleanup" Guid="*" Condition="FOUNDATION_INNO_UNINSTALL AND (FOUNDATION_INSTALL_ROOT OR FOUNDATION_SUNSHINE_SERVICE OR FOUNDATION_LEGACY_SERVICE) AND NOT WIX_UPGRADE_DETECTED AND NOT Installed">
+      <Component Id="FoundationInnoUninstallRegistryCleanup" Guid="*" Condition="FOUNDATION_INNO_UNINSTALL AND (FOUNDATION_INSTALL_ROOT OR FOUNDATION_INSTALL_ROOT_32 OR FOUNDATION_SUNSHINE_SERVICE OR FOUNDATION_LEGACY_SERVICE) AND NOT WIX_UPGRADE_DETECTED AND NOT Installed">
         <RegistryValue Root="HKLM"
                        Key="Software\LizardByte\Sunshine"
                        Name="foundation_inno_uninstall_registry_cleanup"
@@ -125,7 +145,7 @@
                            Key="Software\Microsoft\Windows\CurrentVersion\Uninstall\{B16E5C0D-7B8A-4E3B-9F1A-2D4C6E8F0A1B}_is1"
                            Action="removeOnInstall" />
       </Component>
-      <Component Id="FoundationNsisUninstallRegistryCleanup" Guid="*" Condition="(FOUNDATION_NSIS_UNINSTALL OR FOUNDATION_NSIS_UNINSTALL_32) AND (FOUNDATION_INSTALL_ROOT OR FOUNDATION_SUNSHINE_SERVICE OR FOUNDATION_LEGACY_SERVICE) AND NOT WIX_UPGRADE_DETECTED AND NOT Installed">
+      <Component Id="FoundationNsisUninstallRegistryCleanup" Guid="*" Condition="(FOUNDATION_NSIS_UNINSTALL OR FOUNDATION_NSIS_UNINSTALL_32) AND (FOUNDATION_INSTALL_ROOT OR FOUNDATION_INSTALL_ROOT_32 OR FOUNDATION_SUNSHINE_SERVICE OR FOUNDATION_LEGACY_SERVICE) AND NOT WIX_UPGRADE_DETECTED AND NOT Installed">
         <RegistryValue Root="HKLM"
                        Key="Software\LizardByte\Sunshine"
                        Name="foundation_nsis_uninstall_registry_cleanup"
@@ -228,7 +248,7 @@
     <InstallExecuteSequence>
         <Custom Action="RejectFoundationInstallPathChange"
                  Before="StopServices"
-                 Condition="FOUNDATION_INSTALL_ROOT AND NOT FOUNDATION_SUNSHINE_SERVICE AND NOT FOUNDATION_LEGACY_SERVICE AND INSTALL_ROOT &lt;&gt; FOUNDATION_INSTALL_ROOT AND NOT WIX_UPGRADE_DETECTED AND NOT Installed" />
+                 Condition="((FOUNDATION_INSTALL_ROOT AND NOT FOUNDATION_SUNSHINE_SERVICE AND NOT FOUNDATION_LEGACY_SERVICE AND INSTALL_ROOT &lt;&gt; FOUNDATION_INSTALL_ROOT) OR (FOUNDATION_INSTALL_ROOT_32 AND NOT FOUNDATION_SUNSHINE_SERVICE AND NOT FOUNDATION_LEGACY_SERVICE AND INSTALL_ROOT &lt;&gt; FOUNDATION_INSTALL_ROOT_32)) AND NOT WIX_UPGRADE_DETECTED AND NOT Installed" />
         <Custom Action="ValidateFoundationSunshineServiceRoot"
                  After="RejectFoundationInstallPathChange"
                  Condition="FOUNDATION_SUNSHINE_SERVICE AND NOT WIX_UPGRADE_DETECTED AND NOT Installed" />
