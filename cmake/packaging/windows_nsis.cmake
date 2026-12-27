@@ -15,14 +15,23 @@ endif()
 SET(CPACK_NSIS_EXTRA_INSTALL_COMMANDS
         "${CPACK_NSIS_EXTRA_INSTALL_COMMANDS}
         ${NSIS_LOGSET_COMMAND}
-        IfSilent +3 0
+        IfSilent install_silent install_interactive
+        install_interactive:
         nsExec::ExecToLog \
-          'powershell -ExecutionPolicy Bypass \
-          -File \\\"$INSTDIR\\\\scripts\\\\sunshine-setup.ps1\\\" -Action install'
-        Goto +2
+          '$WINDIR/Sysnative/WindowsPowerShell/v1.0/powershell.exe -NoProfile -ExecutionPolicy Bypass \
+          -File \\\"$INSTDIR/scripts/sunshine-setup.ps1\\\" -Action install'
+        Pop $R4
+        StrCmp $R4 \\\"0\\\" install_done
+        MessageBox MB_ICONSTOP \\\"Sunshine setup failed (exit code: $R4). Installation will be stopped.\\\"
+        Abort
+        install_silent:
         nsExec::ExecToLog \
-          'powershell -ExecutionPolicy Bypass \
-          -File \\\"$INSTDIR\\\\scripts\\\\sunshine-setup.ps1\\\" -Action install -Silent'
+          '$WINDIR/Sysnative/WindowsPowerShell/v1.0/powershell.exe -NoProfile -ExecutionPolicy Bypass \
+          -File \\\"$INSTDIR/scripts/sunshine-setup.ps1\\\" -Action install -Silent'
+        Pop $R4
+        StrCmp $R4 \\\"0\\\" install_done
+        MessageBox MB_ICONSTOP \\\"Sunshine setup failed (exit code: $R4). Installation will be stopped.\\\"
+        Abort
         install_done:
         ")
 
@@ -31,9 +40,36 @@ SET(CPACK_NSIS_EXTRA_INSTALL_COMMANDS
 set(CPACK_NSIS_EXTRA_UNINSTALL_COMMANDS
         "${CPACK_NSIS_EXTRA_UNINSTALL_COMMANDS}
         ${NSIS_LOGSET_COMMAND}
+        ; CPack runs the previous uninstaller with /S _?=<path> during an upgrade.
+        ; Preserve the Zako driver for that flow; a normal uninstall still removes it.
+        StrCpy $R0 $CMDLINE
+        StrLen $R1 $R0
+        StrCpy $R2 0
+        vmouse_uninstall_scan:
+          StrCpy $R3 $R0 3 $R2
+          StrCmp $R3 _?= vmouse_uninstall_upgrade
+          IntOp $R2 $R2 + 1
+          IntCmp $R2 $R1 vmouse_uninstall_full vmouse_uninstall_scan vmouse_uninstall_full
+        vmouse_uninstall_upgrade:
         nsExec::ExecToLog \
-          'powershell -ExecutionPolicy Bypass \
-          -File \\\"$INSTDIR\\\\scripts\\\\sunshine-setup.ps1\\\" -Action uninstall'
+          '$WINDIR/Sysnative/WindowsPowerShell/v1.0/powershell.exe -NoProfile -ExecutionPolicy Bypass \
+          -File \\\"$INSTDIR/scripts/sunshine-setup.ps1\\\" -Action uninstall -PreserveVmouseDriver'
+        Pop $R4
+        StrCmp $R4 \\\"0\\\" vmouse_uninstall_upgrade_ok
+        MessageBox MB_ICONSTOP \\\"Sunshine cleanup failed (exit code: $R4). Upgrade will be stopped.\\\"
+        Abort
+        vmouse_uninstall_upgrade_ok:
+        Goto vmouse_uninstall_done
+        vmouse_uninstall_full:
+        nsExec::ExecToLog \
+          '$WINDIR/Sysnative/WindowsPowerShell/v1.0/powershell.exe -NoProfile -ExecutionPolicy Bypass \
+          -File \\\"$INSTDIR/scripts/sunshine-setup.ps1\\\" -Action uninstall'
+        Pop $R4
+        StrCmp $R4 \\\"0\\\" vmouse_uninstall_full_ok
+        MessageBox MB_ICONSTOP \\\"Sunshine cleanup failed (exit code: $R4). Uninstallation will be stopped.\\\"
+        Abort
+        vmouse_uninstall_full_ok:
+        vmouse_uninstall_done:
         MessageBox MB_YESNO|MB_ICONQUESTION \
           'Do you want to remove $INSTDIR (this includes the configuration, cover images, and settings)?' \
           /SD IDNO IDNO no_delete
