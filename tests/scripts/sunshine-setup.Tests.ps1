@@ -217,7 +217,7 @@ Describe "Executable wrappers" {
 
         $result | Should -Be 0
         Should -Invoke -CommandName Invoke-ExecutableIfExist -Times 1 -Exactly -Scope It -ParameterFilter {
-            $ExecutablePath -eq (Join-Path $env:SystemRoot "System32\\cmd.exe") -and
+            $ExecutablePath -eq (Join-Path $env:SystemRoot "System32\cmd.exe") -and
                 $Arguments -eq '/d /s /c ""setup.bat" install"' -and
                 $Description -eq "Installing" -and
                 $Emoji -eq "*" -and
