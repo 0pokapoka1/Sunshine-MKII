@@ -203,7 +203,9 @@ try {
 } finally {
     try {
         Invoke-Setup -File $installer -Arguments @('-quiet', '-uninstall', '-norestart', '-log', 'foundation-cleanup.log') -Log 'foundation-cleanup.log'
-    } catch {}
+    } catch {
+        Write-Warning "Best-effort Foundation migration test cleanup failed: $($_.Exception.Message)"
+    }
     $remainingService = Get-Service -Name SunshineService -ErrorAction SilentlyContinue
     if ($remainingService) {
         if ($remainingService.Status -ne 'Stopped') {
