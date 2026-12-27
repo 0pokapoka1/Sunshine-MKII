@@ -38,7 +38,7 @@ try {
     # slash-normalized so CMake does not parse a backslash-S sequence as an invalid escape.
     $nsisPackaging = Get-Content -LiteralPath (Join-Path $repoRoot "cmake\packaging\windows_nsis.cmake") -Raw
     Assert-True ($nsisPackaging.Contains('$WINDIR/Sysnative/WindowsPowerShell/v1.0/powershell.exe')) "NSIS PowerShell executable path is not CPack-safe."
-    Assert-True ($nsisPackaging.Contains("CPACK_NSIS_INSTALLER_MUI_ICON_CODE") -and $nsisPackaging.Contains("MUI_PAGE_CUSTOMFUNCTION_PRE PreDirectoryPage") -and $nsisPackaging.Contains("SOFTWARE\\\\AlkaidLab\\\\Sunshine") -and $nsisPackaging.Contains("InstallDir")) "NSIS installer does not reuse the existing Foundation Sunshine install directory."
+    Assert-True ($nsisPackaging.Contains("CPACK_NSIS_INSTALLER_MUI_ICON_CODE") -and $nsisPackaging.Contains("MUI_PAGE_CUSTOMFUNCTION_PRE PreDirectoryPage") -and $nsisPackaging.Contains("SOFTWARE\\AlkaidLab\\Sunshine") -and $nsisPackaging.Contains("InstallDir")) "NSIS installer does not reuse the existing Foundation Sunshine install directory."
     Assert-True ($nsisPackaging.Contains('$INSTDIR/scripts/sunshine-setup.ps1')) "NSIS setup script path is not CPack-safe."
     Assert-True ($nsisPackaging -notmatch '\\Sysnative') "NSIS packaging contains a backslash-based Sysnative path."
     # CPack parses the serialized config a second time; preserve escaped quotes
