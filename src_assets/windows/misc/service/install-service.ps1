@@ -255,10 +255,10 @@ try {
     # If the replacement failed before commit, restore the legacy service's
     # previous running state. Its registration and start configuration were
     # deliberately retained above so this recovery remains possible.
-    if ($legacyWasRunning -and $null -ne (Get-ServiceState $legacyName)) {
+    if ($legacyWasRunning) {
         try {
             $legacyState = Get-ServiceState $legacyName
-            if ($legacyState -ne "RUNNING") {
+            if ($null -ne $legacyState -and $legacyState -ne "RUNNING") {
                 & "$env:SystemRoot\System32\sc.exe" start $legacyName | Out-Null
                 if ($LASTEXITCODE -ne 0 -and (Get-ServiceState $legacyName) -ne "RUNNING") {
                     throw "Could not restart legacy service $legacyName."
