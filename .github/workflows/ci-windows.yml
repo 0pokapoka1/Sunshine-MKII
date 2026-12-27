@@ -135,7 +135,6 @@ jobs:
               "mingw-w64-${TOOLCHAIN}-toolchain"
             )
           fi
-          fi
 
           # do not modify below this line
 
