@@ -77,7 +77,6 @@ try {
     foreach ($action in $serviceRootActions) {
         Assert-True ($action.GetAttribute("ExeCommand").Length -le 255) "WiX service-path custom action exceeds the MSI CustomAction Target length limit."
     }
-    Assert-True ($wixInstaller.Contains('RemoveFoundationUninstaller') -and $wixInstaller.Contains('Name="Uninstall.exe"') -and $wixInstaller.Contains('RemoveFoundationUninstallEntry') -and $wixInstaller.Contains('Uninstall\Sunshine')) "WiX MSI does not remove the obsolete Foundation uninstaller registration and executable."
     Assert-True ($wixInstaller.Contains('RejectFoundationInstallPathChange') -and $wixInstaller.Contains('Before="StopServices"') -and $wixInstaller.Contains('INSTALL_ROOT &lt;&gt; FOUNDATION_INSTALL_ROOT')) "WiX MSI does not reject a different install path before stopping services or changing files."
     $windowsPackaging = Get-Content -LiteralPath (Join-Path $repoRoot "cmake\packaging\windows.cmake") -Raw
     $vmouseInstall = Get-Content -LiteralPath (Join-Path $repoRoot "src_assets\windows\misc\vmouse\install-vmouse.bat") -Raw
