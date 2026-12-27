@@ -95,6 +95,10 @@ try {
     Assert-True ($uninstallLegacyStopIndex -ge 0 -and $uninstallDriverMutationIndex -gt $uninstallLegacyStopIndex) "Driver removal can mutate HID before the legacy Sunshine service is stopped."
     Assert-True ($vmouseInstall.Contains('if "!LEGACY_SERVICE_WAS_RUNNING!"=="1"')) "Driver replacement does not restore the legacy service if it was running."
     Assert-True ($vmouseUninstall.Contains('if "!NO_RESTART!"=="0" if "!LEGACY_SERVICE_WAS_RUNNING!"=="1"')) "Standalone driver cleanup does not restore the legacy service if it was running."
+    Assert-True ($vmouseInstall.Contains('if "!SERVICE_QUERY_ERROR!"=="1060" exit /b 0') -and $vmouseInstall.Contains('Could not query service %~1')) "Driver replacement treats an uncertain service-query failure as if the service were absent."
+    Assert-True ($vmouseUninstall.Contains('if "!SERVICE_QUERY_ERROR!"=="1060" exit /b 0') -and $vmouseUninstall.Contains('Could not query service %~1')) "Driver removal treats an uncertain service-query failure as if the service were absent."
+    Assert-True ($vmouseInstall.Contains("call :start_service_if_running SunshineService") -and $vmouseInstall.Contains("call :start_service_if_running sunshinesvc")) "Driver replacement does not verify that previously running services restart."
+    Assert-True ($vmouseUninstall.Contains("call :start_service_if_running SunshineService") -and $vmouseUninstall.Contains("call :start_service_if_running sunshinesvc")) "Standalone driver cleanup does not verify that previously running services restart."
     $setupScript = Get-Content -LiteralPath (Join-Path $repoRoot "src_assets\windows\misc\sunshine-setup.ps1") -Raw
     $elevationPreserveIndex = $setupScript.IndexOf('if ($PreserveVmouseDriver)')
     $elevationLaunchIndex = $setupScript.IndexOf('Start-Process (Join-Path $PSHOME "powershell.exe")')
