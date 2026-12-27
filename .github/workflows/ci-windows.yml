@@ -554,6 +554,18 @@ jobs:
         shell: pwsh
         run: ./tests/scripts/test_windows_installer.ps1
 
+      - name: Collect Sunshine setup logs
+        if: failure()
+        shell: pwsh
+        run: |
+          $setupLogRoot = Join-Path $env:TEMP 'Sunshine\\logs'
+          if (Test-Path -LiteralPath $setupLogRoot -PathType Container) {
+            New-Item -ItemType Directory -Path diagnostics\\Sunshine-setup -Force | Out-Null
+            Copy-Item -LiteralPath $setupLogRoot -Destination diagnostics\\Sunshine-setup -Recurse -Force
+          } else {
+            Write-Host "No Sunshine setup logs found at $setupLogRoot"
+          }
+
       - name: Upload Windows installer diagnostics
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
@@ -563,6 +575,7 @@ jobs:
             *.log
             packages/**/*.log
             extracted/**/*.log
+            diagnostics/**/*.log
           if-no-files-found: warn
           retention-days: 7
 
