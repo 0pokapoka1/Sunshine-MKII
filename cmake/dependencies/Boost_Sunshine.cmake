@@ -16,12 +16,13 @@ if(NOT WIN32)
     list(APPEND BOOST_COMPONENTS locale)
 endif()
 
-# algorithm, config, predef, preprocessor, scope, thread, uuid, and winapi are not used by Sunshine,
-# but are required by libdisplaydevice or Boost.Log on Windows.
+# algorithm, config, core, predef, preprocessor, scope, smart_ptr, thread, uuid, and winapi are not used by Sunshine,
+# but are required by libdisplaydevice, Boost.Log, or transitive Boost header dependencies on Windows.
 if(WIN32)
     list(APPEND BOOST_COMPONENTS
             algorithm
             config
+            core
             predef
             preprocessor
             scope
