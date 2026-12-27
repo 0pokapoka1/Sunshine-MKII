@@ -104,10 +104,19 @@ if(NOT Boost_FOUND)
     # include roots at the top-level directory so all Sunshine targets see the
     # same headers regardless of whether Boost came from a system package or
     # this source fallback.
-    foreach(component IN LISTS BOOST_COMPONENTS)
-        if(EXISTS "${Boost_SOURCE_DIR}/libs/${component}/include")
+    # Boost's header-only modules form a large transitive graph. Adding only
+    # the explicitly listed components is brittle: a new Boost release can
+    # expose another public header dependency (for example core -> smart_ptr)
+    # and break unrelated object-library targets that do not link Boost::headers.
+    # Make every public Boost module include root available consistently to
+    # all Sunshine targets; keep BOOST_COMPONENTS above limited to actual
+    # package/target components.
+    file(GLOB BOOST_PUBLIC_INCLUDE_DIRS LIST_DIRECTORIES true
+            "${Boost_SOURCE_DIR}/libs/*/include")
+    foreach(include_dir IN LISTS BOOST_PUBLIC_INCLUDE_DIRS)
+        if(IS_DIRECTORY "${include_dir}")
             list(APPEND Boost_INCLUDE_DIRS
-                    "$<BUILD_INTERFACE:${Boost_SOURCE_DIR}/libs/${component}/include>")
+                    "$<BUILD_INTERFACE:${include_dir}>")
         endif()
     endforeach()
     include_directories(SYSTEM ${Boost_INCLUDE_DIRS})
