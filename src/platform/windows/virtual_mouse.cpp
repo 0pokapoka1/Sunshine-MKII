@@ -735,13 +735,19 @@ namespace platf {
 
     bool
       device_t::button(uint8_t button_mask, bool release) {
-      if (!impl) {
+      if (!impl || !impl->device_available.load(std::memory_order_acquire)) {
+        return false;
+      }
+
+      // Avoid waiting behind reconnect enumeration when the device is already
+      // known unavailable; Sunshine can route this event through its fallback.
+      std::lock_guard<std::mutex> send_lk(impl->send_mutex);
+      if (!impl->device_available.load(std::memory_order_acquire)) {
         return false;
       }
 
       // Keep extraction and transmission serialized with the flush worker so
       // a failed report can discard only its own pending remainder.
-      std::lock_guard<std::mutex> send_lk(impl->send_mutex);
       uint8_t buttons;
       bool should_notify = false;
       int16_t dx = 0;
@@ -793,7 +799,7 @@ namespace platf {
 
     bool
       device_t::scroll(int8_t distance) {
-      if (!impl) {
+      if (!impl || !impl->device_available.load(std::memory_order_acquire)) {
         return false;
       }
 
@@ -807,7 +813,7 @@ namespace platf {
 
     bool
       device_t::hscroll(int8_t distance) {
-      if (!impl) {
+      if (!impl || !impl->device_available.load(std::memory_order_acquire)) {
         return false;
       }
 
@@ -821,7 +827,7 @@ namespace platf {
 
     bool
       device_t::send_report(uint8_t buttons, int16_t delta_x, int16_t delta_y, int8_t scroll_v, int8_t scroll_h) {
-      if (!impl) {
+      if (!impl || !impl->device_available.load(std::memory_order_acquire)) {
         return false;
       }
 
