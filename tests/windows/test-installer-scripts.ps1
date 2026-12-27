@@ -55,6 +55,8 @@ try {
     $windowsCi = Get-Content -LiteralPath (Join-Path $repoRoot ".github\workflows\ci-windows.yml") -Raw
     Assert-True (-not $windowsPackaging.Contains("sunshine-update.ps1")) "MK2 package still ships the upstream installer that would replace the Zako-integrated build."
     Assert-True ($windowsCi.Contains('-DSUNSHINE_DEFAULT_UPDATE_COMMAND=')) "Windows builds do not disable the upstream-only installer command."
+    Assert-True ($windowsCi.Contains('mingw-w64-${TOOLCHAIN}-libatomic')) "UCRT64 Windows CI does not install the MinGW atomic linker library."
+    Assert-True ($wixInstaller.Contains('<SetProperty Id="REINSTALLMODE"')) "WiX major upgrades no longer preserve the upstream reinstall mode."
     $windowsPackaging = Get-Content -LiteralPath (Join-Path $repoRoot "cmake\packaging\windows.cmake") -Raw
     $vmouseInstall = Get-Content -LiteralPath (Join-Path $repoRoot "src_assets\windows\misc\vmouse\install-vmouse.bat") -Raw
     $vmouseUninstall = Get-Content -LiteralPath (Join-Path $repoRoot "src_assets\windows\misc\vmouse\uninstall-vmouse.bat") -Raw
