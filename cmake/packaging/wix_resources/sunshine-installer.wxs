@@ -36,7 +36,7 @@
                              Timeout="10"
                              TerminateProcess="0"
                              RebootPrompt="no"
-                             Condition="FOUNDATION_INSTALL_ROOT AND INSTALL_ROOT = FOUNDATION_INSTALL_ROOT AND NOT WIX_UPGRADE_DETECTED AND NOT Installed" />
+                             Condition="(FOUNDATION_INSTALL_ROOT OR FOUNDATION_SUNSHINE_SERVICE OR FOUNDATION_LEGACY_SERVICE) AND NOT WIX_UPGRADE_DETECTED AND NOT Installed" />
     <util:CloseApplication Id="CloseFoundationSunshine"
                              Target="sunshine.exe"
                              CloseMessage="no"
@@ -53,7 +53,7 @@
                  Condition="FOUNDATION_INSTALL_ROOT AND NOT WIX_UPGRADE_DETECTED AND NOT Installed" />
 
     <DirectoryRef Id="INSTALL_ROOT">
-      <Component Id="FoundationSunshineServiceControl" Guid="*" Condition="FOUNDATION_INSTALL_ROOT AND INSTALL_ROOT = FOUNDATION_INSTALL_ROOT AND NOT WIX_UPGRADE_DETECTED AND NOT Installed AND FOUNDATION_SUNSHINE_SERVICE">
+      <Component Id="FoundationSunshineServiceControl" Guid="*" Condition="FOUNDATION_SUNSHINE_SERVICE AND NOT WIX_UPGRADE_DETECTED AND NOT Installed">
         <RegistryValue Root="HKLM"
                        Key="Software\LizardByte\Sunshine"
                        Name="foundation_service_control_current"
@@ -65,7 +65,7 @@
                         Stop="install"
                         Wait="yes" />
       </Component>
-      <Component Id="FoundationLegacyServiceControl" Guid="*" Condition="FOUNDATION_INSTALL_ROOT AND INSTALL_ROOT = FOUNDATION_INSTALL_ROOT AND NOT WIX_UPGRADE_DETECTED AND NOT Installed AND FOUNDATION_LEGACY_SERVICE">
+      <Component Id="FoundationLegacyServiceControl" Guid="*" Condition="FOUNDATION_LEGACY_SERVICE AND NOT WIX_UPGRADE_DETECTED AND NOT Installed">
         <RegistryValue Root="HKLM"
                        Key="Software\LizardByte\Sunshine"
                        Name="foundation_service_control_legacy"
