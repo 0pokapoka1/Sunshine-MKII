@@ -49,6 +49,19 @@ try {
         $vmouseContent = Get-Content -LiteralPath (Join-Path $repoRoot ("src_assets\windows\misc\vmouse\" + $vmouseScript)) -Raw
         Assert-True ($vmouseContent -notmatch "ApolloService|Apollo") "Zako driver script still contains an Apollo-specific dependency: $vmouseScript"
     }
+    # Guard the Zako preservation contract across both Windows installers.
+    $wixInstaller = Get-Content -LiteralPath (Join-Path $repoRoot "cmake\packaging\wix_resources\sunshine-installer.wxs") -Raw
+    $windowsPackaging = Get-Content -LiteralPath (Join-Path $repoRoot "cmake\packaging\windows.cmake") -Raw
+    $vmouseInstall = Get-Content -LiteralPath (Join-Path $repoRoot "src_assets\windows\misc\vmouse\install-vmouse.bat") -Raw
+    $vmouseUninstall = Get-Content -LiteralPath (Join-Path $repoRoot "src_assets\windows\misc\vmouse\uninstall-vmouse.bat") -Raw
+    Assert-True ($nsisPackaging.Contains("vmouse_uninstall_upgrade:") -and $nsisPackaging.Contains("-PreserveVmouseDriver")) "NSIS upgrade does not preserve the Zako driver."
+    Assert-True ($nsisPackaging.Contains("vmouse_uninstall_full:")) "NSIS full-uninstall path is missing."
+    Assert-True ($wixInstaller.Contains('Id="CA_SunshineUninstallUpgrade"') -and $wixInstaller.Contains("-PreserveVmouseDriver")) "WiX major upgrade does not preserve the Zako driver."
+    Assert-True ($wixInstaller.Contains('Id="CA_SunshineUninstall"') -and $wixInstaller.Contains('Before="RemoveFiles"')) "WiX full-uninstall cleanup is not scheduled before file removal."
+    Assert-True ($wixInstaller.Contains("UPGRADINGPRODUCTCODE")) "WiX does not distinguish major upgrade from full uninstall."
+    Assert-True ($windowsPackaging -match 'if\(CMAKE_SYSTEM_PROCESSOR MATCHES "AMD64"\)\s*include\(\$\{CMAKE_MODULE_PATH\}/packaging/zako_vmouse\.cmake\)') "Zako package is not restricted to AMD64."
+    Assert-True ($vmouseInstall.Contains("DEVPKEY_Device_DriverVersion") -and $vmouseInstall.Contains("The bundled Virtual Mouse driver version is already active; skipping the reinstall.")) "Zako install does not verify and preserve an already-current device."
+    Assert-True ($vmouseUninstall.Contains("Retaining the Zako test-signing certificate")) "Full uninstall may remove a machine-wide certificate shared by other drivers."
     $setupScript = Get-Content -LiteralPath (Join-Path $repoRoot "src_assets\windows\misc\sunshine-setup.ps1") -Raw
     Assert-True ($setupScript.Contains('$script:SetupFailures.Add($failure)')) "Failed Zako cleanup is not propagated as an uninstall failure."
     Assert-True ($setupScript.Contains('aborting uninstall so the cleanup script and recovery payload remain available.')) "Failed Zako cleanup does not preserve the recovery path."
