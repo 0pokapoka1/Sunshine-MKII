@@ -21,14 +21,14 @@ Function PreWelcomePage
     ; This code is injected before MUI_PAGE_WELCOME, so CPack's
     ; InstallOptionsPage has not initialized $IS_DEFAULT_INSTALLDIR yet.
     ; Detect an untouched default path directly and preserve explicit /D paths.
-    StrCmp "$INSTDIR" "@CPACK_NSIS_INSTALL_ROOT@\\@CPACK_PACKAGE_INSTALL_DIRECTORY@" 0 SkipFoundationPathRead
+    StrCmp "$INSTDIR" "@CPACK_NSIS_INSTALL_ROOT@\\\\@CPACK_PACKAGE_INSTALL_DIRECTORY@" 0 SkipFoundationPathRead
     Push $0
     SetRegView 64
-    ReadRegStr $0 HKLM 'SOFTWARE\\AlkaidLab\\Sunshine' 'InstallDir'
+    ReadRegStr $0 HKLM 'SOFTWARE\\\\AlkaidLab\\\\Sunshine' 'InstallDir'
     StrCmp $0 '' DoneFoundationPathRead 0
-    IfFileExists '$0\\sunshine.exe' SetFoundationInstallPath CheckFoundationServiceBinary
+    IfFileExists '$0\\\\sunshine.exe' SetFoundationInstallPath CheckFoundationServiceBinary
     CheckFoundationServiceBinary:
-    IfFileExists '$0\\tools\\sunshinesvc.exe' SetFoundationInstallPath DoneFoundationPathRead
+    IfFileExists '$0\\\\tools\\\\sunshinesvc.exe' SetFoundationInstallPath DoneFoundationPathRead
 
     SetFoundationInstallPath:
     StrCpy $INSTDIR $0
