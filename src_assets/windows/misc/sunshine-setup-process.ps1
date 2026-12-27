@@ -205,9 +205,6 @@ function Invoke-ScriptIfExist {
     }
     $commandArguments = '/d /s /c "' + $commandLine + '"'
     $commandProcessor = Join-Path $env:SystemRoot "System32\cmd.exe"
-    if (-not (Test-Path -LiteralPath $commandProcessor -PathType Leaf)) {
-        throw "Windows command processor is missing: $commandProcessor"
-    }
 
     return Invoke-ExecutableIfExist `
         -ExecutablePath $commandProcessor `
