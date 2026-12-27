@@ -14,6 +14,7 @@ $serviceBin = $null
 $stateDir = Join-Path $env:ProgramData "LizardByte\Sunshine"
 $stateFile = Join-Path $stateDir "service_start_type.txt"
 $previousConfiguration = $null
+$legacyConfiguration = $null
 $previousWasRunning = $false
 $createdService = $false
 
@@ -125,16 +126,27 @@ try {
         $previousConfiguration = Get-ServiceConfiguration -Name $serviceName
         $previousWasRunning = ($existing -eq "RUNNING")
     }
+    $legacyInitialState = Get-ServiceState $legacyName
+    if ($null -ne $legacyInitialState) {
+        $legacyConfiguration = Get-ServiceConfiguration -Name $legacyName
+    }
 
     $saved = Get-SavedStartType
     if ($saved.Found) {
         $savedStartType = $saved.Value
     } elseif ($null -ne $previousConfiguration) {
         $savedStartType = switch ($previousConfiguration.StartCode) {
-            "2" { if ($previousConfiguration.Text -match '\\(DELAYED\\)') { "2-delayed" } else { "2" } }
+            "2" { if ($previousConfiguration.Text -match '\(DELAYED\)') { "2-delayed" } else { "2" } }
             "3" { "3" }
             "4" { "4" }
             default { throw "Unsupported previous service start type: $($previousConfiguration.StartCode)" }
+        }
+    } elseif ($null -ne $legacyConfiguration) {
+        $savedStartType = switch ($legacyConfiguration.StartCode) {
+            "2" { if ($legacyConfiguration.Text -match '\(DELAYED\)') { "2-delayed" } else { "2" } }
+            "3" { "3" }
+            "4" { "4" }
+            default { throw "Unsupported previous legacy service start type: $($legacyConfiguration.StartCode)" }
         }
     } else {
         $savedStartType = "3"
@@ -150,12 +162,12 @@ try {
     # Keep the legacy service registration until the replacement has been
     # configured, started, and verified. Removing it first made a failed
     # upgrade capable of leaving the machine without its previous service.
-    $legacyInitialState = Get-ServiceState $legacyName
     $legacyWasRunning = ($legacyInitialState -eq "RUNNING")
     if ($null -ne $legacyInitialState) {
         Stop-ServiceOnly -Name $legacyName
     }
 
+    if ($null -ne $existing) {
         if ($existing -ne "STOPPED") {
             & "$env:SystemRoot\System32\sc.exe" stop $serviceName | Out-Null
             if ($LASTEXITCODE -ne 0 -and (Get-ServiceState $serviceName) -ne "STOPPED") {
