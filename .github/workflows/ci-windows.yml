@@ -558,12 +558,26 @@ jobs:
         if: failure()
         shell: pwsh
         run: |
-          $setupLogRoot = Join-Path $env:TEMP 'Sunshine\\logs'
-          if (Test-Path -LiteralPath $setupLogRoot -PathType Container) {
-            New-Item -ItemType Directory -Path diagnostics\\Sunshine-setup -Force | Out-Null
-            Copy-Item -LiteralPath $setupLogRoot -Destination diagnostics\\Sunshine-setup -Recurse -Force
-          } else {
-            Write-Host "No Sunshine setup logs found at $setupLogRoot"
+          # Deferred MSI custom actions run without impersonation (LocalSystem),
+          # so their TEMP is normally C:\\Windows\\Temp rather than the runner user's TEMP.
+          $setupLogRoots = @(
+            (Join-Path $env:TEMP 'Sunshine\\logs'),
+            (Join-Path $env:WINDIR 'Temp\\Sunshine\\logs')
+          ) | Select-Object -Unique
+          $copied = 0
+          foreach ($setupLogRoot in $setupLogRoots) {
+            if (Test-Path -LiteralPath $setupLogRoot -PathType Container) {
+              $destination = Join-Path 'diagnostics\\Sunshine-setup' ([IO.Path]::GetFileName((Split-Path $setupLogRoot -Parent)))
+              New-Item -ItemType Directory -Path $destination -Force | Out-Null
+              Copy-Item -Path (Join-Path $setupLogRoot '*') -Destination $destination -Recurse -Force
+              $copied++
+              Write-Host "Collected Sunshine setup logs from $setupLogRoot"
+            } else {
+              Write-Host "No Sunshine setup logs found at $setupLogRoot"
+            }
+          }
+          if ($copied -eq 0) {
+            Write-Warning 'No Sunshine setup logs were found in runner-user or LocalSystem TEMP.'
           }
 
       - name: Upload Windows installer diagnostics
