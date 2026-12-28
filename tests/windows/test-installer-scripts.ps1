@@ -92,11 +92,12 @@ try {
     $driverMutationIndex = $vmouseInstall.IndexOf('echo Cleaning up existing Virtual Mouse driver...')
     Assert-True ($vmouseInstall.Contains('CurrentBuildNumber') -and $minimumBuildCheckIndex -ge 0 -and $unsupportedBuildExitIndex -gt $minimumBuildCheckIndex) "Zako install does not reject unsupported Windows builds."
     Assert-True ($serviceStopIndex -gt $unsupportedBuildExitIndex -and $driverMutationIndex -gt $unsupportedBuildExitIndex) "Unsupported Windows builds can reach service shutdown or HID driver mutation."
+    Assert-True ($driverMutationIndex -gt $serviceStopIndex) "Zako driver cleanup can run before Sunshine services are confirmed stopped."
     $testSigningCheckIndex = $vmouseInstall.IndexOf('if "!TESTSIGNING_ENABLED!" NEQ "1"')
     $testSigningExitIndex = $vmouseInstall.IndexOf('exit /b 49', $testSigningCheckIndex)
     $persistentNefconCopyIndex = $vmouseInstall.IndexOf('copy /Y "!NEFCON!"')
     Assert-True ($testSigningCheckIndex -gt $unsupportedBuildExitIndex -and $testSigningExitIndex -gt $testSigningCheckIndex -and $persistentNefconCopyIndex -gt $testSigningExitIndex) "Zako install can stage persistent driver tools before Test Signing is verified."
-    Assert-True ($vmouseInstall -notmatch '(?im)^\s*bcdedit\s+/set\b') "Zako install must never change BCD or Test Signing settings automatically."
+    Assert-True ($vmouseInstall -notmatch '(?i)\bbcdedit(?:\.exe)?\s+/set\b') "Zako install must never change BCD or Test Signing settings automatically."
     $vmouseUninstall = Get-Content -LiteralPath (Join-Path $repoRoot "src_assets\windows\misc\vmouse\uninstall-vmouse.bat") -Raw
     $serviceInstallWrapper = Get-Content -LiteralPath (Join-Path $repoRoot "src_assets\windows\misc\service\install-service.bat") -Raw
     $serviceUninstallWrapper = Get-Content -LiteralPath (Join-Path $repoRoot "src_assets\windows\misc\service\uninstall-service.bat") -Raw
