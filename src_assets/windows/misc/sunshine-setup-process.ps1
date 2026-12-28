@@ -197,13 +197,14 @@ function Invoke-ScriptIfExist {
         [string]$Emoji = "🔧"
     )
 
-    # Batch files are not native executables. Use CALL so cmd.exe returns
-    # the batch file's exact exit code to the elevated installer.
+    # Use cmd's /s /c quoted-command form so paths containing spaces remain
+    # one batch-file argument and cmd.exe returns the batch exit code directly.
     $commandProcessor = Join-Path $env:SystemRoot "System32\cmd.exe"
-    $commandArguments = '/d /c call "' + $ScriptPath + '"'
+    $commandArguments = '/d /s /c ""' + $ScriptPath + '"'
     if ($Arguments) {
         $commandArguments += " $Arguments"
     }
+    $commandArguments += '"'
 
     return Invoke-ExecutableIfExist `
         -ExecutablePath $commandProcessor `
