@@ -39,6 +39,24 @@ function Assert-SunshineInstalled {
     }
 }
 
+function Assert-ZakoFallback {
+    param([datetime]$Since)
+
+    $logRoot = Join-Path $env:WINDIR 'Temp\Sunshine\logs\install'
+    $minimumTimestamp = $Since.ToUniversalTime().AddSeconds(-5)
+    $logs = @(Get-ChildItem -LiteralPath $logRoot -Filter '*.log' -File -ErrorAction SilentlyContinue |
+        Where-Object { $_.LastWriteTimeUtc -ge $minimumTimestamp } |
+        Sort-Object LastWriteTimeUtc -Descending)
+    if ($logs.Count -eq 0) {
+        throw "The installer did not create a LocalSystem Sunshine setup log in $logRoot."
+    }
+
+    $log = Get-Content -LiteralPath $logs[0].FullName -Raw
+    if ($log -notmatch 'Zako driver installation failed \(exit code 50\); Sunshine will retain its existing mouse fallback\.') {
+        throw "The expected unsupported-Windows Zako fallback was not recorded in $($logs[0].FullName)."
+    }
+}
+
 # Use the same released AMD64 package first as a standalone MSI and then inside a newer bundle.
 $url = 'https://github.com/SunshineStream/Sunshine/releases/download/v2026.914.233613/Sunshine-Windows-AMD64-installer.msi'
 Invoke-WebRequest -Uri $url -OutFile release.msi
@@ -64,8 +82,10 @@ foreach ($source in 'msi', 'exe') {
         throw 'The release executable must be newer than the PR build'
     }
 
+    $installStarted = Get-Date
     Invoke-Setup -File $installer -Arguments @('-quiet', '-norestart', '-log', 'install.log') -Log 'install.log'
     Assert-SunshineInstalled -ExpectedVersion $version
+    Assert-ZakoFallback -Since $installStarted
 
     # A second setup must stop before detection, even when the same bundle is installed.
     $guardName = 'Global\SunshineSetup-863ACB3E-6886-44FD-81B7-CBEEDB93B3C1'
