@@ -577,7 +577,7 @@ sc query "%~1" >nul 2>&1
 if errorlevel 1 (
     set "SERVICE_QUERY_ERROR=!ERRORLEVEL!"
     if "!SERVICE_QUERY_ERROR!"=="1060" exit /b 0
-    echo ERROR: Could not query service %~1 (sc.exe exit code !SERVICE_QUERY_ERROR!).
+    echo ERROR: Could not query service %~1 ^(sc.exe exit code !SERVICE_QUERY_ERROR!^).
     exit /b 1
 )
 sc query "%~1" | find /I "STOPPED" >nul 2>&1
@@ -594,7 +594,7 @@ sc query "%~1" >nul 2>&1
 if errorlevel 1 (
     set "SERVICE_QUERY_ERROR=!ERRORLEVEL!"
     if "!SERVICE_QUERY_ERROR!"=="1060" exit /b 0
-    echo ERROR: Could not query service %~1 before restart (sc.exe exit code !SERVICE_QUERY_ERROR!).
+    echo ERROR: Could not query service %~1 before restart ^(sc.exe exit code !SERVICE_QUERY_ERROR!^).
     exit /b 1
 )
 sc query "%~1" | find /I "RUNNING" >nul 2>&1
