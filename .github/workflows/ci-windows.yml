@@ -567,7 +567,8 @@ jobs:
           $copied = 0
           foreach ($setupLogRoot in $setupLogRoots) {
             if (Test-Path -LiteralPath $setupLogRoot -PathType Container) {
-              $destination = Join-Path 'diagnostics\\Sunshine-setup' ([IO.Path]::GetFileName((Split-Path $setupLogRoot -Parent)))
+              $logFolder = [IO.Path]::GetFileName((Split-Path $setupLogRoot -Parent))
+              $destination = Join-Path 'diagnostics\\Sunshine-setup' $logFolder
               New-Item -ItemType Directory -Path $destination -Force | Out-Null
               Copy-Item -Path (Join-Path $setupLogRoot '*') -Destination $destination -Recurse -Force
               $copied++
