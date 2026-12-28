@@ -84,6 +84,19 @@ try {
     Assert-True ($wixInstaller.Contains('NOT FOUNDATION_INSTALL_ROOT AND FOUNDATION_INSTALL_ROOT_32 AND NOT FOUNDATION_SUNSHINE_SERVICE') -and $wixInstaller.Contains('INSTALL_ROOT &lt;&gt; FOUNDATION_INSTALL_ROOT_32')) "WiX MSI does not guard the 32-bit Foundation install-directory fallback."
     $windowsPackaging = Get-Content -LiteralPath (Join-Path $repoRoot "cmake\packaging\windows.cmake") -Raw
     $vmouseInstall = Get-Content -LiteralPath (Join-Path $repoRoot "src_assets\windows\misc\vmouse\install-vmouse.bat") -Raw
+    # The hosted Windows Server 2022 runner is below Zako's supported build.
+    # Keep the unsupported-OS and Test Signing guards ahead of any HID mutation.
+    $minimumBuildCheckIndex = $vmouseInstall.IndexOf('if %WINDOWS_BUILD% LSS 22000')
+    $unsupportedBuildExitIndex = $vmouseInstall.IndexOf('exit /b 50', $minimumBuildCheckIndex)
+    $serviceStopIndex = $vmouseInstall.IndexOf('echo Stopping Sunshine services to release HID device handles...')
+    $driverMutationIndex = $vmouseInstall.IndexOf('echo Cleaning up existing Virtual Mouse driver...')
+    Assert-True ($vmouseInstall.Contains('CurrentBuildNumber') -and $minimumBuildCheckIndex -ge 0 -and $unsupportedBuildExitIndex -gt $minimumBuildCheckIndex) "Zako install does not reject unsupported Windows builds."
+    Assert-True ($serviceStopIndex -gt $unsupportedBuildExitIndex -and $driverMutationIndex -gt $unsupportedBuildExitIndex) "Unsupported Windows builds can reach service shutdown or HID driver mutation."
+    $testSigningCheckIndex = $vmouseInstall.IndexOf('if "!TESTSIGNING_ENABLED!" NEQ "1"')
+    $testSigningExitIndex = $vmouseInstall.IndexOf('exit /b 49', $testSigningCheckIndex)
+    $persistentNefconCopyIndex = $vmouseInstall.IndexOf('copy /Y "!NEFCON!"')
+    Assert-True ($testSigningCheckIndex -gt $unsupportedBuildExitIndex -and $testSigningExitIndex -gt $testSigningCheckIndex -and $persistentNefconCopyIndex -gt $testSigningExitIndex) "Zako install can stage persistent driver tools before Test Signing is verified."
+    Assert-True ($vmouseInstall -notmatch '(?im)^\\s*bcdedit\\s+/set\\b') "Zako install must never change BCD or Test Signing settings automatically."
     $vmouseUninstall = Get-Content -LiteralPath (Join-Path $repoRoot "src_assets\windows\misc\vmouse\uninstall-vmouse.bat") -Raw
     $serviceInstallWrapper = Get-Content -LiteralPath (Join-Path $repoRoot "src_assets\windows\misc\service\install-service.bat") -Raw
     $serviceUninstallWrapper = Get-Content -LiteralPath (Join-Path $repoRoot "src_assets\windows\misc\service\uninstall-service.bat") -Raw
