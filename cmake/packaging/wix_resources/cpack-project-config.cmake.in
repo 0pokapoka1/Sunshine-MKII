@@ -6,7 +6,8 @@ if(CPACK_GENERATOR STREQUAL "WIX")
     sunshine_get_msi_product_version("${CPACK_PACKAGE_VERSION}" _sunshine_msi_version_valid _sunshine_msi_version)
     if(NOT _sunshine_msi_version_valid)
         message(FATAL_ERROR
-            "Sunshine version '${CPACK_PACKAGE_VERSION}' cannot be represented as a valid Windows Installer ProductVersion.")
+            "Sunshine version '${CPACK_PACKAGE_VERSION}' cannot be represented as a valid "
+            "Windows Installer ProductVersion.")
     endif()
     message(STATUS
         "Windows Installer ProductVersion: ${_sunshine_msi_version} (application version: ${CPACK_PACKAGE_VERSION})")
