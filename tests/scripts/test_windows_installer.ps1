@@ -43,7 +43,20 @@ function Get-MsiProductVersion {
         if (-not $record) {
             throw "MSI has no ProductVersion property: $Path"
         }
-        return $record.StringData(1)
+        # WindowsInstaller.Record is a COM automation object. Use the
+        # explicit IDispatch property getter so PowerShell's COM adapter does
+        # not silently return $null for StringData on some PowerShell builds.
+        $productVersion = $record.GetType().InvokeMember(
+            "StringData",
+            [System.Reflection.BindingFlags]::GetProperty,
+            $null,
+            $record,
+            @(1)
+        )
+        if ([string]::IsNullOrWhiteSpace($productVersion)) {
+            throw "MSI ProductVersion property is empty: $Path"
+        }
+        return [string]$productVersion
     } finally {
         if ($view) {
             $view.Close()
