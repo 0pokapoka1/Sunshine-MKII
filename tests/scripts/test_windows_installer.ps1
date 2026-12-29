@@ -37,7 +37,7 @@ function Get-MsiProductVersion {
     try {
         $installer = New-Object -ComObject WindowsInstaller.Installer
         $database = $installer.OpenDatabase((Resolve-Path -LiteralPath $Path).Path, 0)
-        $view = $database.OpenView("SELECT `Value` FROM `Property` WHERE `Property`='ProductVersion'")
+        $view = $database.OpenView("SELECT ``Value`` FROM ``Property`` WHERE ``Property``='ProductVersion'")
         $view.Execute()
         $record = $view.Fetch()
         if (-not $record) {
@@ -132,6 +132,10 @@ $url = 'https://github.com/SunshineStream/Sunshine/releases/download/v2026.914.2
 Invoke-WebRequest -Uri $url -OutFile release.msi
 if ((Get-FileHash release.msi).Hash -ne '1D7FED8BEECD5889DC7FF14CF9F42D6D38F37C3066C13C6C2A5F4E91847E0CCF') {
     throw 'Unexpected release MSI hash'
+}
+$legacyMsiVersion = Get-MsiProductVersion -Path 'release.msi'
+if ($legacyMsiVersion -ne '2026.914.233613') {
+    throw "Unexpected legacy MSI ProductVersion: $legacyMsiVersion"
 }
 [xml]$bundle = Get-Content packages/sunshine-bundle.wxs -Raw
 $bundle.Wix.Bundle.Version = '2026.914.2336.13'
