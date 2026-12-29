@@ -1,5 +1,6 @@
 include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/packaging/windows_msi_version.cmake")
 
+# Assert that a version maps to the expected MSI ProductVersion.
 function(assert_version input expected)
     sunshine_get_msi_product_version("${input}" valid actual)
     if(NOT valid OR NOT actual STREQUAL expected)
@@ -7,6 +8,7 @@ function(assert_version input expected)
     endif()
 endfunction()
 
+# Assert that an unsupported version is rejected.
 function(assert_invalid input)
     sunshine_get_msi_product_version("${input}" valid actual)
     if(valid)
