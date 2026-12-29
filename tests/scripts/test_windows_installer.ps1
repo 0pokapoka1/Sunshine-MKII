@@ -39,15 +39,25 @@ function Assert-SunshineInstalled {
     }
 }
 
-function Assert-ZakoFallback {
-    param([string[]]$PreviousLogNames)
+function Get-SunshineSetupLogs {
+    $logRoots = @(
+        (Join-Path $env:TEMP 'Sunshine\logs\install'),
+        (Join-Path $env:WINDIR 'Temp\Sunshine\logs\install')
+    ) | Select-Object -Unique
 
-    $logRoot = Join-Path $env:WINDIR 'Temp\Sunshine\logs\install'
-    $logs = @(Get-ChildItem -LiteralPath $logRoot -Filter '*.log' -File -ErrorAction SilentlyContinue |
-        Where-Object { $_.Name -notin $PreviousLogNames } |
-        Sort-Object Name -Descending)
+    foreach ($logRoot in $logRoots) {
+        Get-ChildItem -LiteralPath $logRoot -Filter '*.log' -File -ErrorAction SilentlyContinue
+    }
+}
+
+function Assert-ZakoFallback {
+    param([string[]]$PreviousLogPaths)
+
+    $logs = @(Get-SunshineSetupLogs |
+        Where-Object { $_.FullName -notin $PreviousLogPaths } |
+        Sort-Object FullName -Descending)
     if ($logs.Count -eq 0) {
-        throw "The installer did not create a new LocalSystem Sunshine setup log in $logRoot."
+        throw 'The installer did not create a new Sunshine setup log in either runner-user or LocalSystem TEMP.'
     }
 
     $expected = 'Zako driver installation failed (exit code 50); Sunshine will retain its existing mouse fallback.'
@@ -84,9 +94,7 @@ foreach ($source in 'msi', 'exe') {
         throw 'The release executable must be newer than the PR build'
     }
 
-    $logRoot = Join-Path $env:WINDIR 'Temp\Sunshine\logs\install'
-    $previousSetupLogs = @(Get-ChildItem -LiteralPath $logRoot -Filter '*.log' -File -ErrorAction SilentlyContinue |
-        Select-Object -ExpandProperty Name)
+    $previousSetupLogs = @(Get-SunshineSetupLogs | Select-Object -ExpandProperty FullName)
     Invoke-Setup -File $installer -Arguments @('-quiet', '-norestart', '-log', 'install.log') -Log 'install.log'
     Assert-SunshineInstalled -ExpectedVersion $version
     Assert-ZakoFallback -PreviousLogNames $previousSetupLogs
