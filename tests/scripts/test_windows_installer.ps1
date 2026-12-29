@@ -48,10 +48,12 @@ function Get-MsiProductVersion {
         # not silently return $null for StringData on some PowerShell builds.
         $productVersion = $record.GetType().InvokeMember(
             "StringData",
-            [System.Reflection.BindingFlags]::GetProperty,
+            ([System.Reflection.BindingFlags]::GetProperty -bor
+                [System.Reflection.BindingFlags]::Public -bor
+                [System.Reflection.BindingFlags]::Instance),
             $null,
             $record,
-            @(1)
+            [object[]]@(1)
         )
         if ([string]::IsNullOrWhiteSpace($productVersion)) {
             throw "MSI ProductVersion property is empty: $Path"
