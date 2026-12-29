@@ -31,48 +31,110 @@ function Get-SunshineRegistration {
 function Get-MsiProductVersion {
     param([string]$Path)
 
-    $installer = $null
-    $database = $null
-    $view = $null
-    try {
-        $installer = New-Object -ComObject WindowsInstaller.Installer
-        $database = $installer.OpenDatabase((Resolve-Path -LiteralPath $Path).Path, 0)
-        $view = $database.OpenView("SELECT ``Value`` FROM ``Property`` WHERE ``Property``='ProductVersion'")
-        $view.Execute()
-        $record = $view.Fetch()
-        if (-not $record) {
-            throw "MSI has no ProductVersion property: $Path"
+    # Read the MSI database through the native Windows Installer API. The
+    # COM Record.StringData indexed property has returned null under the
+    # PowerShell 7 runner even when the query successfully fetches a record.
+    if (-not ('SunshineMsiNative' -as [type])) {
+        Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+
+public static class SunshineMsiNative
+{
+    [DllImport("msi.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    private static extern uint MsiOpenDatabaseW(string path, IntPtr persist, out IntPtr database);
+
+    [DllImport("msi.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    private static extern uint MsiDatabaseOpenViewW(IntPtr database, string query, out IntPtr view);
+
+    [DllImport("msi.dll", ExactSpelling = true)]
+    private static extern uint MsiViewExecute(IntPtr view, IntPtr record);
+
+    [DllImport("msi.dll", ExactSpelling = true)]
+    private static extern uint MsiViewFetch(IntPtr view, out IntPtr record);
+
+    [DllImport("msi.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    private static extern uint MsiRecordGetStringW(
+        IntPtr record, uint field, StringBuilder value, ref uint valueLength);
+
+    [DllImport("msi.dll", ExactSpelling = true)]
+    private static extern uint MsiViewClose(IntPtr view);
+
+    [DllImport("msi.dll", ExactSpelling = true)]
+    private static extern uint MsiCloseHandle(IntPtr handle);
+
+    private static void Check(uint result, string operation)
+    {
+        if (result != 0)
+        {
+            throw new InvalidOperationException(
+                operation + " failed with Windows Installer error " + result + ".");
         }
-        # WindowsInstaller.Record is a COM automation object. Use the
-        # explicit IDispatch property getter so PowerShell's COM adapter does
-        # not silently return $null for StringData on some PowerShell builds.
-        $productVersion = [System.__ComObject].InvokeMember(
-            "StringData",
-            ([System.Reflection.BindingFlags]::GetProperty -bor
-                [System.Reflection.BindingFlags]::Public -bor
-                [System.Reflection.BindingFlags]::Instance),
-            $null,
-            $record,
-            [object[]]@(1)
-        )
-        if ([string]::IsNullOrWhiteSpace($productVersion)) {
-            throw "MSI ProductVersion property is empty: $Path"
+    }
+
+    public static string GetProductVersion(string path)
+    {
+        IntPtr database = IntPtr.Zero;
+        IntPtr view = IntPtr.Zero;
+        IntPtr record = IntPtr.Zero;
+
+        try
+        {
+            Check(MsiOpenDatabaseW(path, IntPtr.Zero, out database), "MsiOpenDatabaseW");
+            Check(
+                MsiDatabaseOpenViewW(
+                    database,
+                    "SELECT \`Value\` FROM \`Property\` WHERE \`Property\`='ProductVersion'",
+                    out view),
+                "MsiDatabaseOpenViewW");
+            Check(MsiViewExecute(view, IntPtr.Zero), "MsiViewExecute");
+
+            uint fetchResult = MsiViewFetch(view, out record);
+            if (fetchResult == 259)
+            {
+                throw new InvalidOperationException(
+                    "The MSI Property table has no ProductVersion row: " + path);
+            }
+            Check(fetchResult, "MsiViewFetch");
+
+            // Windows Installer requires a non-null buffer for the size probe.
+            uint valueLength = 0;
+            var value = new StringBuilder(1);
+            uint result = MsiRecordGetStringW(record, 1, value, ref valueLength);
+            if (result == 234)
+            {
+                value = new StringBuilder(checked((int)valueLength + 1));
+                uint bufferLength = (uint)value.Capacity;
+                result = MsiRecordGetStringW(record, 1, value, ref bufferLength);
+            }
+            Check(result, "MsiRecordGetStringW");
+            return value.ToString();
         }
-        return [string]$productVersion
-    } finally {
-        if ($view) {
-            $view.Close()
-            [Runtime.InteropServices.Marshal]::FinalReleaseComObject($view) | Out-Null
-        }
-        if ($database) {
-            [Runtime.InteropServices.Marshal]::FinalReleaseComObject($database) | Out-Null
-        }
-        if ($installer) {
-            [Runtime.InteropServices.Marshal]::FinalReleaseComObject($installer) | Out-Null
+        finally
+        {
+            if (record != IntPtr.Zero)
+            {
+                MsiCloseHandle(record);
+            }
+            if (view != IntPtr.Zero)
+            {
+                MsiViewClose(view);
+                MsiCloseHandle(view);
+            }
+            if (database != IntPtr.Zero)
+            {
+                MsiCloseHandle(database);
+            }
         }
     }
 }
+'@
+    }
 
+    $resolvedPath = (Resolve-Path -LiteralPath $Path).Path
+    return [SunshineMsiNative]::GetProductVersion($resolvedPath)
+}
 function Assert-MsiProductVersion {
     param([string]$Path)
 
