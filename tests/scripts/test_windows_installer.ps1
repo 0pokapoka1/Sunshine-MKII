@@ -11,11 +11,6 @@ $installer = '.\Sunshine-Windows-installer.exe'
 $installed = "$env:ProgramFiles\Sunshine\sunshine.exe"
 $version = (Get-Item $installer).VersionInfo.FileVersionRaw
 
-$amd64MsiVersion = Assert-MsiProductVersion -Path 'packages\Sunshine-Windows-AMD64-installer.msi'
-$arm64MsiVersion = Assert-MsiProductVersion -Path 'packages\Sunshine-Windows-ARM64-installer.msi'
-if ($amd64MsiVersion -ne $arm64MsiVersion) {
-    throw "AMD64 and ARM64 MSI ProductVersion values differ: $amd64MsiVersion vs $arm64MsiVersion"
-}
 
 function Invoke-Setup {
     param([string]$File, [string[]]$Arguments, [string]$Log, [int]$ExpectedExitCode = 0)
@@ -36,21 +31,31 @@ function Get-SunshineRegistration {
 function Get-MsiProductVersion {
     param([string]$Path)
 
-    $installer = New-Object -ComObject WindowsInstaller.Installer
-    $database = $installer.OpenDatabase((Resolve-Path -LiteralPath $Path).Path, 0)
-    $view = $database.OpenView("SELECT `Value` FROM `Property` WHERE `Property`='ProductVersion'")
-    $view.Execute()
-    $record = $view.Fetch()
-    if (-not $record) {
-        throw "MSI has no ProductVersion property: $Path"
+    $installer = $null
+    $database = $null
+    $view = $null
+    try {
+        $installer = New-Object -ComObject WindowsInstaller.Installer
+        $database = $installer.OpenDatabase((Resolve-Path -LiteralPath $Path).Path, 0)
+        $view = $database.OpenView("SELECT `Value` FROM `Property` WHERE `Property`='ProductVersion'")
+        $view.Execute()
+        $record = $view.Fetch()
+        if (-not $record) {
+            throw "MSI has no ProductVersion property: $Path"
+        }
+        return $record.StringData(1)
+    } finally {
+        if ($view) {
+            $view.Close()
+            [Runtime.InteropServices.Marshal]::FinalReleaseComObject($view) | Out-Null
+        }
+        if ($database) {
+            [Runtime.InteropServices.Marshal]::FinalReleaseComObject($database) | Out-Null
+        }
+        if ($installer) {
+            [Runtime.InteropServices.Marshal]::FinalReleaseComObject($installer) | Out-Null
+        }
     }
-    $productVersion = $record.StringData(1)
-    $view.Close()
-
-    [Runtime.InteropServices.Marshal]::FinalReleaseComObject($view) | Out-Null
-    [Runtime.InteropServices.Marshal]::FinalReleaseComObject($database) | Out-Null
-    [Runtime.InteropServices.Marshal]::FinalReleaseComObject($installer) | Out-Null
-    return $productVersion
 }
 
 function Assert-MsiProductVersion {
@@ -58,7 +63,23 @@ function Assert-MsiProductVersion {
 
     $productVersion = Get-MsiProductVersion -Path $Path
     $parts = $productVersion.Split('.')
-    if ($parts.Count -ne 3 -or $parts.Where({ $_ -notmatch '^\d+
+    if ($parts.Count -ne 3) {
+        throw "MSI ProductVersion must contain exactly three numeric fields: '$productVersion' in $Path"
+    }
+    foreach ($part in $parts) {
+        if ($part -notmatch '^[0-9]+$') {
+            throw "MSI ProductVersion must contain exactly three numeric fields: '$productVersion' in $Path"
+        }
+    }
+
+    $major = [int]$parts[0]
+    $minor = [int]$parts[1]
+    $build = [int]$parts[2]
+    if ($major -gt 255 -or $minor -gt 255 -or $build -gt 65535) {
+        throw "MSI ProductVersion exceeds Windows Installer limits: '$productVersion' in $Path"
+    }
+    return $productVersion
+}
 function Assert-SunshineInstalled {
     param([version]$ExpectedVersion)
 
@@ -101,6 +122,11 @@ function Assert-ZakoFallback {
     throw "The expected unsupported-Windows Zako fallback was not recorded in any new setup log: $($logs.FullName -join ', ')"
 }
 
+$amd64MsiVersion = Assert-MsiProductVersion -Path 'packages\Sunshine-Windows-AMD64-installer.msi'
+$arm64MsiVersion = Assert-MsiProductVersion -Path 'packages\Sunshine-Windows-ARM64-installer.msi'
+if ($amd64MsiVersion -ne $arm64MsiVersion) {
+    throw "AMD64 and ARM64 MSI ProductVersion values differ: $amd64MsiVersion vs $arm64MsiVersion"
+}
 # Use the same released AMD64 package first as a standalone MSI and then inside a newer bundle.
 $url = 'https://github.com/SunshineStream/Sunshine/releases/download/v2026.914.233613/Sunshine-Windows-AMD64-installer.msi'
 Invoke-WebRequest -Uri $url -OutFile release.msi
@@ -129,7 +155,7 @@ foreach ($source in 'msi', 'exe') {
     $previousSetupLogs = @(Get-SunshineSetupLogs | Select-Object -ExpandProperty FullName)
     Invoke-Setup -File $installer -Arguments @('-quiet', '-norestart', '-log', 'install.log') -Log 'install.log'
     Assert-SunshineInstalled -ExpectedVersion $version
-    Assert-ZakoFallback -PreviousLogNames $previousSetupLogs
+    Assert-ZakoFallback -PreviousLogPaths $previousSetupLogs
 
     # A second setup must stop before detection, even when the same bundle is installed.
     $guardName = 'Global\SunshineSetup-863ACB3E-6886-44FD-81B7-CBEEDB93B3C1'
