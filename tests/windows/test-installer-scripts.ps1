@@ -143,6 +143,20 @@ try {
     }
     Assert-True ($vmouseInstall.Contains("call :start_service_if_running SunshineService") -and $vmouseInstall.Contains("call :start_service_if_running sunshinesvc")) "Driver replacement does not verify that previously running services restart."
     Assert-True ($vmouseUninstall.Contains("call :start_service_if_running SunshineService") -and $vmouseUninstall.Contains("call :start_service_if_running sunshinesvc")) "Standalone driver cleanup does not verify that previously running services restart."
+    # Guard the failed-replacement rollback contract, not just its service ordering.
+    $stageCopyIndex = $vmouseInstall.IndexOf('copy /Y "!DRIVER_DIR!\\*.*" "!STAGING_DIR!"')
+    $stageVerifyIndex = $vmouseInstall.IndexOf('if not exist "!STAGING_DIR!\\%%F"')
+    $backupPayloadIndex = $vmouseInstall.IndexOf('move "!DIST_DIR!" "!BACKUP_DIR!"')
+    $activatePayloadIndex = $vmouseInstall.IndexOf('move "!STAGING_DIR!" "!DIST_DIR!"')
+    $rollbackCallIndex = $vmouseInstall.IndexOf('if not "!INSTALL_RESULT!"=="0" call :restore_previous_payload')
+    $restorePayloadIndex = $vmouseInstall.IndexOf(':restore_previous_payload')
+    $restoreDriverIndex = $vmouseInstall.IndexOf(':restore_previous_driver')
+    Assert-True ($stageCopyIndex -ge 0 -and $stageVerifyIndex -gt $stageCopyIndex -and $backupPayloadIndex -gt $stageVerifyIndex -and $activatePayloadIndex -gt $backupPayloadIndex) "Zako replacement must stage and verify the complete new payload before backing up and activating it."
+    Assert-True ($rollbackCallIndex -ge 0 -and $restorePayloadIndex -gt $rollbackCallIndex -and $vmouseInstall.Contains('move "!BACKUP_DIR!" "!DIST_DIR!"')) "A failed Zako replacement must restore the previous driver payload."
+    Assert-True ($vmouseInstall.Contains('if "!OLD_DEVICE_REMOVED!"=="1"') -and $vmouseInstall.Contains('call :restore_previous_driver') -and $vmouseInstall.Contains('if not "!ROLLBACK_PACKAGE_CLEAN!"=="1"')) "Zako rollback must reinstall the previous driver only after its device and DriverStore state are safe."
+    Assert-True ($restoreDriverIndex -gt $restorePayloadIndex -and $vmouseInstall.Contains('Get-PnpDeviceProperty -InstanceId $d[0].InstanceId -KeyName ''DEVPKEY_Device_DriverVersion''') -and $vmouseInstall.Contains('$d.Count -ne 1 -or $d[0].Status -ne ''OK''') -and $vmouseInstall.Contains('[version]$have -ne $want')) "Zako rollback must verify exactly one healthy device using the previous INF driver version."
+    Assert-True ($vmouseInstall.Contains('Zako rollback was incomplete; returning a dedicated rollback error.') -and $vmouseInstall.Contains('set "INSTALL_RESULT=59"') -and $vmouseInstall.Contains('The backup remains at: !BACKUP_DIR!')) "Incomplete Zako rollback must return an error and retain recoverable backup data."
+
     $setupScript = Get-Content -LiteralPath (Join-Path $repoRoot "src_assets\windows\misc\sunshine-setup.ps1") -Raw
     $elevationPreserveIndex = $setupScript.IndexOf('if ($PreserveVmouseDriver)')
     $elevationLaunchIndex = $setupScript.IndexOf('Start-Process (Join-Path $PSHOME "powershell.exe")')
