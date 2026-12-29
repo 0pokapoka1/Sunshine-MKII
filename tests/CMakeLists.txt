@@ -217,6 +217,11 @@ else()
             COMMAND ${PROJECT_NAME} --gtest_color=yes --gtest_output=xml:test_results.xml)
 endif()
 
+if(WIN32)
+    add_test(NAME windows_msi_version_mapping
+            COMMAND ${CMAKE_COMMAND} -P "${CMAKE_SOURCE_DIR}/tests/scripts/test_windows_msi_version.cmake")
+endif()
+
 # Copy integration-test fixtures to the build directory.
 # Preserve repository-relative paths for source and installed-test layouts.
 # Using configure_file ensures files are copied when they change between builds
