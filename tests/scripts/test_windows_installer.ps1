@@ -85,7 +85,7 @@ public static class SunshineMsiNative
             Check(
                 MsiDatabaseOpenViewW(
                     database,
-                    "SELECT \`Value\` FROM \`Property\` WHERE \`Property\`='ProductVersion'",
+                    "SELECT `Value` FROM `Property` WHERE `Property`='ProductVersion'",
                     out view),
                 "MsiDatabaseOpenViewW");
             Check(MsiViewExecute(view, IntPtr.Zero), "MsiViewExecute");
