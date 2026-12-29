@@ -36,13 +36,19 @@ assert_invalid("2136.101.0")
 sunshine_get_msi_product_version("2025.1231.235959" validbefore_version before_version)
 sunshine_get_msi_product_version("2026.101.0" validafter_version after_version)
 if(NOT validbefore_version OR NOT validafter_version OR NOT before_version VERSION_LESS after_version)
-    message(FATAL_ERROR "MSI versions are not monotonic across the year boundary: '${before_version}' -> '${after_version}'")
+    message(FATAL_ERROR
+        "MSI versions are not monotonic across the year boundary: "
+        "'${before_version}' -> '${after_version}'"
+    )
 endif()
 
 sunshine_get_msi_product_version("2026.914.233613" validcurrent_version current_version)
 sunshine_get_msi_product_version("2026.914.233614" validnext_version next_version)
 if(NOT validcurrent_version OR NOT validnext_version OR NOT current_version VERSION_LESS next_version)
-    message(FATAL_ERROR "MSI versions are not monotonic at one-second resolution: '${current_version}' -> '${next_version}'")
+    message(FATAL_ERROR
+        "MSI versions are not monotonic at one-second resolution: "
+        "'${current_version}' -> '${next_version}'"
+    )
 endif()
 
 message(STATUS "Windows MSI ProductVersion mapping tests passed.")
