@@ -46,7 +46,7 @@ function Get-MsiProductVersion {
         # WindowsInstaller.Record is a COM automation object. Use the
         # explicit IDispatch property getter so PowerShell's COM adapter does
         # not silently return $null for StringData on some PowerShell builds.
-        $productVersion = $record.GetType().InvokeMember(
+        $productVersion = [System.__ComObject].InvokeMember(
             "StringData",
             ([System.Reflection.BindingFlags]::GetProperty -bor
                 [System.Reflection.BindingFlags]::Public -bor
