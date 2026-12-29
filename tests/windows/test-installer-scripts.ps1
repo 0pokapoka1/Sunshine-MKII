@@ -144,8 +144,8 @@ try {
     Assert-True ($vmouseInstall.Contains("call :start_service_if_running SunshineService") -and $vmouseInstall.Contains("call :start_service_if_running sunshinesvc")) "Driver replacement does not verify that previously running services restart."
     Assert-True ($vmouseUninstall.Contains("call :start_service_if_running SunshineService") -and $vmouseUninstall.Contains("call :start_service_if_running sunshinesvc")) "Standalone driver cleanup does not verify that previously running services restart."
     # Guard the failed-replacement rollback contract, not just its service ordering.
-    $stageCopyIndex = $vmouseInstall.IndexOf('copy /Y "!DRIVER_DIR!\\*.*" "!STAGING_DIR!"')
-    $stageVerifyIndex = $vmouseInstall.IndexOf('if not exist "!STAGING_DIR!\\%%F"')
+    $stageCopyIndex = $vmouseInstall.IndexOf('copy /Y "!DRIVER_DIR!\*.*" "!STAGING_DIR!"')
+    $stageVerifyIndex = $vmouseInstall.IndexOf('if not exist "!STAGING_DIR!\%%F"')
     $backupPayloadIndex = $vmouseInstall.IndexOf('move "!DIST_DIR!" "!BACKUP_DIR!"')
     $activatePayloadIndex = $vmouseInstall.IndexOf('move "!STAGING_DIR!" "!DIST_DIR!"')
     $rollbackCallIndex = $vmouseInstall.IndexOf('if not "!INSTALL_RESULT!"=="0" call :restore_previous_payload')
