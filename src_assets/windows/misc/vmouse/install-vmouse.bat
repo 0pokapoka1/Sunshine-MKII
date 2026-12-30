@@ -348,7 +348,17 @@ rem Do not continue with a new installation if any old package cannot be removed
 powershell -NoProfile -Command "$ErrorActionPreference = 'Stop'; $packages = @(Get-ChildItem ($env:SystemRoot + '\INF\oem*.inf') -ErrorAction Stop | Where-Object { Select-String -LiteralPath $_.FullName -Pattern 'ZakoVirtualMouse' -Quiet }); foreach ($package in $packages) { Write-Host ('Removing stale driver package: ' + $package.Name); & pnputil /delete-driver $package.Name /force | Out-Null; if ($LASTEXITCODE -ne 0) { Write-Error ('pnputil failed to remove ' + $package.Name); exit $LASTEXITCODE } }; $remaining = @(Get-ChildItem ($env:SystemRoot + '\INF\oem*.inf') -ErrorAction Stop | Where-Object { Select-String -LiteralPath $_.FullName -Pattern 'ZakoVirtualMouse' -Quiet }); if ($remaining.Count -gt 0) { Write-Error ('DriverStore still contains ' + $remaining.Count + ' stale Zako package(s).'); exit 1 }"
 if errorlevel 1 (
     echo ERROR: Stale Zako driver packages could not be removed and verified.
-    echo        The new driver will not be installed over an uncertain DriverStore state.
+    echo        Checking whether the previous package is still safe to restore...
+    if "!OLD_DEVICE_REMOVED!"=="1" (
+        set "VMOUSE_PREVIOUS_INF=!BACKUP_DIR!\ZakoVirtualMouse.inf"
+        powershell -NoProfile -Command "$ErrorActionPreference = 'Stop'; $oldInf = $env:VMOUSE_PREVIOUS_INF; if (-not (Test-Path -LiteralPath $oldInf)) { exit 1 }; $oldHash = (Get-FileHash -LiteralPath $oldInf -Algorithm SHA256).Hash; $line = Select-String -LiteralPath $oldInf -Pattern '^\s*DriverVer\s*=' | Select-Object -First 1; if (-not $line) { exit 1 }; $want = [version](($line.Line -split ',')[-1].Trim()); $packages = @(Get-ChildItem ($env:SystemRoot + '\INF\oem*.inf') -ErrorAction Stop | Where-Object { Select-String -LiteralPath $_.FullName -Pattern 'ZakoVirtualMouse' -Quiet }); foreach ($package in $packages) { $candidate = Select-String -LiteralPath $package.FullName -Pattern '^\s*DriverVer\s*=' | Select-Object -First 1; if (-not $candidate) { exit 1 }; $have = [version](($candidate.Line -split ',')[-1].Trim()); if ($have -ne $want -or (Get-FileHash -LiteralPath $package.FullName -Algorithm SHA256).Hash -ne $oldHash) { exit 1 } }; exit 0"
+        if errorlevel 1 (
+            echo ERROR: Remaining DriverStore packages do not match the previous payload; automatic driver rollback is unsafe.
+        ) else (
+            echo Previous DriverStore package state verified safe for rollback.
+            set "ROLLBACK_PACKAGE_CLEAN=1"
+        )
+    )
     set "INSTALL_RESULT=56"
     goto :restart_service
 ) else (
