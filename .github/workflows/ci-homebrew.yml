@@ -204,7 +204,9 @@ jobs:
           homebrew_temp="${RUNNER_TEMP}/sunshine-homebrew-test"
           homebrew_testpath="${homebrew_temp}/sunshine/test"
           mkdir -p "${homebrew_testpath}/tests"
-          cp "${ACTION_TESTPATH}/coverage-buildpath.txt" "${homebrew_testpath}/coverage-buildpath.txt"
+          if [[ -f "${ACTION_TESTPATH}/coverage-buildpath.txt" ]]; then
+            cp "${ACTION_TESTPATH}/coverage-buildpath.txt" "${homebrew_testpath}/coverage-buildpath.txt"
+          fi
 
           brew install --only-dependencies --include-test lizardbyte/homebrew/sunshine
 
