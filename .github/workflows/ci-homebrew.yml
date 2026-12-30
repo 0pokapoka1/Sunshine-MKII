@@ -204,7 +204,9 @@ jobs:
           homebrew_temp="${RUNNER_TEMP}/sunshine-homebrew-test"
           homebrew_testpath="${homebrew_temp}/sunshine/test"
           mkdir -p "${homebrew_testpath}/tests"
-          cp "${ACTION_TESTPATH}/coverage-buildpath.txt" "${homebrew_testpath}/coverage-buildpath.txt"
+          if [[ -f "${ACTION_TESTPATH}/coverage-buildpath.txt" ]]; then
+            cp "${ACTION_TESTPATH}/coverage-buildpath.txt" "${homebrew_testpath}/coverage-buildpath.txt"
+          fi
 
           brew install --only-dependencies --include-test lizardbyte/homebrew/sunshine
 
@@ -237,10 +239,20 @@ jobs:
             coverage_file="coverage.lcov"
           else
             # Homebrew's test sandbox cannot write gcov intermediates into the installed Cellar tree.
-            coverage_runtime="$(< "${homebrew_testpath}/coverage-buildpath.txt")"
+            if [[ -f "${homebrew_testpath}/coverage-buildpath.txt" ]]; then
+              coverage_runtime="$(< "${homebrew_testpath}/coverage-buildpath.txt")"
+            else
+              # Some Homebrew test-bot runs do not propagate this optional build-path
+              # artifact. GCOV_PREFIX can use any writable directory outside the Cellar.
+              coverage_runtime="${homebrew_testpath}/coverage"
+            fi
             mkdir -p "${coverage_runtime}"
             cp -R "${test_runtime}/coverage/." "${coverage_runtime}/"
             printf '%s\n' "${coverage_runtime}" > "${homebrew_testpath}/coverage-buildpath.txt"
+            if [[ ! -f "${test_runtime}/gcov-prefix-strip.txt" ]]; then
+              echo "::error::Homebrew coverage metadata is missing gcov-prefix-strip.txt"
+              exit 1
+            fi
             gcov_prefix_strip="$(< "${test_runtime}/gcov-prefix-strip.txt")"
             GCOV_PREFIX="${coverage_runtime}" \
               GCOV_PREFIX_STRIP="${gcov_prefix_strip}" \

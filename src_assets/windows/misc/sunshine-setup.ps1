@@ -1,6 +1,6 @@
 ﻿# Sunshine Setup Script
 # This script orchestrates the installation and uninstallation of Sunshine
-# Usage: sunshine-setup.ps1 -Action [install|uninstall] [-Silent]
+# Usage: sunshine-setup.ps1 -Action [install|uninstall] [-Silent] [-PreserveVmouseDriver]
 
 param(
     [Parameter(Mandatory=$false)]
@@ -11,7 +11,12 @@ param(
     [string]$Action,
 
     [Parameter(Mandatory=$false)]
-    [switch]$Silent
+    [switch]$Silent,
+
+    # Set only by the MSI major-upgrade path. Keep the machine-wide Zako driver
+    # and its persistent payload so the new version can reuse the installed copy.
+    [Parameter(Mandatory=$false)]
+    [switch]$PreserveVmouseDriver
 )
 
 # Constants
@@ -241,16 +246,21 @@ $isAdmin = $currentPrincipal.IsInRole([Security.Principal.WindowsBuiltInRole]::A
 if (-not $isAdmin) {
     Write-Warning "This script requires administrator privileges. Relaunching with elevation..."
 
-    # Build the argument list for the elevated process
-    $arguments = "-ExecutionPolicy Bypass -File `"$($MyInvocation.MyCommand.Path)`" -Action $Action"
+    # Build the argument list for the elevated process. Preserve every
+    # installer mode switch: dropping PreserveVmouseDriver here would turn an
+    # NSIS upgrade into a full driver uninstall on machines requiring elevation.
+    $arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$($MyInvocation.MyCommand.Path)`" -Action $Action"
     if ($Silent) {
         $arguments += " -Silent"
     }
+    if ($PreserveVmouseDriver) {
+        $arguments += " -PreserveVmouseDriver"
+    }
 
     try {
-        # Relaunch the script with elevation
-        Start-Process powershell.exe -Verb RunAs -ArgumentList $arguments -Wait
-        exit $LASTEXITCODE
+        # Wait for the elevated process and propagate its actual exit code.
+        $elevatedProcess = Start-Process (Join-Path $PSHOME "powershell.exe") -Verb RunAs -ArgumentList $arguments -Wait -PassThru
+        exit $elevatedProcess.ExitCode
     } catch {
         Write-Error "Failed to elevate privileges: $($_.Exception.Message)"
         exit 1
@@ -274,6 +284,7 @@ if (-not (Test-Path $logDir)) {
 # Store LogPath in script scope for logging functions
 $script:LogPath = $LogPath
 
+$script:SetupFailures = [System.Collections.Generic.List[string]]::new()
 . (Join-Path $ScriptDir "sunshine-setup-process.ps1")
 
 # Main script logic
@@ -286,7 +297,7 @@ if ($Action -eq "install") {
         -Color "Yellow"
     Write-Information ""
 
-    $totalSteps = 6
+    $totalSteps = 7
     $currentStep = 0
 
     # Reset permissions on the install directory
@@ -305,7 +316,7 @@ if ($Action -eq "install") {
 
         try {
             $icaclsProcess = Start-Process `
-                -FilePath "icacls.exe" `
+                -FilePath (Join-Path $env:SystemRoot "System32\icacls.exe") `
                 -ArgumentList "`"$RootDir`" /reset" `
                 -Wait `
                 -PassThru `
@@ -340,7 +351,8 @@ if ($Action -eq "install") {
             if ($icaclsProcess.ExitCode -eq 0) {
                 Write-LogMessage -Message "  ✓ Done" -Level "Success"
             } else {
-                Write-LogMessage -Message "  ⚠ Exit code $($icaclsProcess.ExitCode)" -Level "Warning"
+                $script:SetupFailures.Add("Failed to reset installation directory permissions (exit code $($icaclsProcess.ExitCode))")
+                Write-LogMessage -Message "  ✗ Failed to reset installation directory permissions (exit code $($icaclsProcess.ExitCode))" -Level "Error"
             }
         } finally {
             # Clean up temp files
@@ -352,9 +364,14 @@ if ($Action -eq "install") {
             }
         }
     } catch {
-        Write-LogMessage -Message "  ⚠ Failed to reset permissions: $($_.Exception.Message)" -Level "Warning"
+        $script:SetupFailures.Add("Failed to reset installation directory permissions: $($_.Exception.Message)")
+        Write-LogMessage -Message "  ✗ Failed to reset permissions: $($_.Exception.Message)" -Level "Error"
     }
     Write-Information ""
+
+    if ($script:SetupFailures.Count -gt 0) {
+        throw "Installation directory permission setup failed; remaining installation steps were stopped."
+    }
 
     # 1. Update PATH (add)
     $currentStep++
@@ -363,7 +380,7 @@ if ($Action -eq "install") {
         -Status "Updating system PATH" `
         -PercentComplete (($currentStep / $totalSteps) * 100)
     $updatePathScript = Join-Path $RootDir "scripts\update-path.bat"
-    Invoke-ScriptIfExist `
+    Invoke-RequiredScript `
         -ScriptPath $updatePathScript `
         -Arguments "add" `
         -Description "Adding Sunshine directories to PATH" `
@@ -377,7 +394,7 @@ if ($Action -eq "install") {
         -Status "Migrating configuration" `
         -PercentComplete (($currentStep / $totalSteps) * 100)
     $migrateConfigScript = Join-Path $RootDir "scripts\migrate-config.bat"
-    Invoke-ScriptIfExist `
+    Invoke-RequiredScript `
         -ScriptPath $migrateConfigScript `
         -Description "Migrating configuration files" `
         -Emoji "⚙️"
@@ -390,40 +407,85 @@ if ($Action -eq "install") {
         -Status "Configuring firewall" `
         -PercentComplete (($currentStep / $totalSteps) * 100)
     $addFirewallScript = Join-Path $RootDir "scripts\add-firewall-rule.bat"
-    Invoke-ScriptIfExist `
-        -ScriptPath $addFirewallScript `
-        -Description "Adding firewall rules" `
-        -Emoji "🛡️"
+    if (Test-Path -LiteralPath $addFirewallScript -PathType Leaf) {
+        Invoke-RequiredScript `
+            -ScriptPath $addFirewallScript `
+            -Description "Adding firewall rules" `
+            -Emoji "🛡️"
+    } else {
+        Write-LogMessage -Message "Firewall component is not installed; skipping firewall configuration." -Level "Information"
+    }
     Write-Information ""
 
-    # 4. Install service
+    # 4. Stage and install the signed Zako Virtual Mouse driver before starting SunshineService.
+    $currentStep++
+    Write-Progress `
+        -Activity "Installing Sunshine" `
+        -Status "Installing Zako Virtual Mouse driver" `
+        -PercentComplete (($currentStep / $totalSteps) * 100)
+    $installVmouseScript = Join-Path $RootDir "scripts\vmouse\install-vmouse.bat"
+    if (Test-Path -LiteralPath $installVmouseScript) {
+        $installVmouseResult = Invoke-ScriptIfExist `
+            -ScriptPath $installVmouseScript `
+            -Description "Installing Zako Virtual Mouse driver" `
+            -Emoji "🖱️"
+        if ($installVmouseResult -ne 0) {
+            Write-LogMessage -Message "Zako driver installation failed (exit code $installVmouseResult); Sunshine will retain its existing mouse fallback." -Level "Warning"
+        }
+    }
+    Write-Information ""
+
+    # 5. Install service
     $currentStep++
     Write-Progress `
         -Activity "Installing Sunshine" `
         -Status "Installing service" `
         -PercentComplete (($currentStep / $totalSteps) * 100)
     $installServiceScript = Join-Path $RootDir "scripts\install-service.bat"
-    Invoke-ScriptIfExist `
+    Invoke-RequiredScript `
         -ScriptPath $installServiceScript `
         -Description "Installing Windows Service" `
         -Emoji "⚡"
     Write-Information ""
 
-    # 5. Configure autostart
+    # 6. Configure autostart
     $currentStep++
     Write-Progress `
         -Activity "Installing Sunshine" `
         -Status "Configuring autostart" `
         -PercentComplete (($currentStep / $totalSteps) * 100)
     $autostartScript = Join-Path $RootDir "scripts\autostart-service.bat"
-    Invoke-ScriptIfExist `
-        -ScriptPath $autostartScript `
-        -Description "Configuring autostart" `
-        -Emoji "🚀"
+    if (Test-Path -LiteralPath $autostartScript -PathType Leaf) {
+        Invoke-RequiredScript `
+            -ScriptPath $autostartScript `
+            -Description "Configuring autostart" `
+            -Emoji "🚀"
+    } else {
+        Write-LogMessage -Message "Automatic startup component is not selected; preserving the service startup mode." -Level "Information"
+    }
     Write-Information ""
 
+    # Finalize service state and legacy config cleanup only after all required steps succeeded.
+    if ($script:SetupFailures.Count -eq 0) {
+        Invoke-RequiredScript `
+            -ScriptPath $migrateConfigScript `
+            -Arguments "finalize" `
+            -Description "Finalizing verified configuration migration" `
+            -Emoji "🧹"
+        $finalizeServiceScript = Join-Path $RootDir "scripts\install-service.bat"
+        Invoke-RequiredScript `
+            -ScriptPath $finalizeServiceScript `
+            -Arguments "finalize" `
+            -Description "Finalizing service startup configuration" `
+            -Emoji "⚡"
+    }
+
     Write-Progress -Activity "Installing Sunshine" -Completed
-    Write-FramedText -Message "✓ Sunshine installation completed successfully!" -Level "Success"
+    if ($script:SetupFailures.Count -eq 0) {
+        Write-FramedText -Message "✓ Sunshine installation completed successfully!" -Level "Success"
+    } else {
+        Write-LogMessage -Message "Sunshine installation completed with required-step failures: $($script:SetupFailures -join '; ')" -Level "Error"
+    }
 
     # Open documentation in browser (only if not running silently)
     if (-not $Silent) {
@@ -448,36 +510,66 @@ if ($Action -eq "install") {
         -Color "Yellow"
     Write-Information ""
 
-    $totalSteps = 4
+    $totalSteps = 5
     $currentStep = 0
 
-    # 1. Delete firewall rules
+    # 1. Remove the Zako Virtual Mouse device and package only on a full uninstall.
+    $currentStep++
+    Write-Progress `
+        -Activity "Uninstalling Sunshine" `
+        -Status "Removing Zako Virtual Mouse driver" `
+        -PercentComplete (($currentStep / $totalSteps) * 100)
+    if ($PreserveVmouseDriver) {
+        Write-LogMessage -Message "Upgrade detected; preserving the installed Zako driver and persistent payload for reuse by the new version." -Level "Information"
+    } else {
+        $uninstallVmouseScript = Join-Path $RootDir "scripts\vmouse\uninstall-vmouse.bat"
+        $uninstallVmouseResult = Invoke-ScriptIfExist `
+            -ScriptPath $uninstallVmouseScript `
+            -Arguments "/NoRestart" `
+            -Description "Removing Zako Virtual Mouse driver" `
+            -Emoji "🖱️"
+        if ($uninstallVmouseResult -ne 0) {
+            $failure = "Zako driver cleanup did not complete (exit code $uninstallVmouseResult); aborting uninstall so the cleanup script and recovery payload remain available."
+            $script:SetupFailures.Add($failure)
+            Write-LogMessage -Message $failure -Level "Error"
+            Write-LogMessage -Message "Sunshine service and application files will be retained so driver cleanup can be retried." -Level "Warning"
+            Write-Progress -Activity "Uninstalling Sunshine" -Completed
+            exit 1
+        }
+    }
+    Write-Information ""
+
+    # 2. Delete firewall rules
     $currentStep++
     Write-Progress `
         -Activity "Uninstalling Sunshine" `
         -Status "Removing firewall rules" `
         -PercentComplete (($currentStep / $totalSteps) * 100)
     $deleteFirewallScript = Join-Path $RootDir "scripts\delete-firewall-rule.bat"
-    Invoke-ScriptIfExist `
-        -ScriptPath $deleteFirewallScript `
-        -Description "Removing firewall rules" `
-        -Emoji "🛡️"
+    if (Test-Path -LiteralPath $deleteFirewallScript -PathType Leaf) {
+        Invoke-RequiredScript `
+            -ScriptPath $deleteFirewallScript `
+            -Description "Removing firewall rules" `
+            -Emoji "🛡️"
+    } else {
+        Write-LogMessage -Message "Firewall component is not installed; skipping firewall cleanup." -Level "Information"
+    }
     Write-Information ""
 
-    # 2. Uninstall service
+    # 3. Uninstall service
     $currentStep++
     Write-Progress `
         -Activity "Uninstalling Sunshine" `
         -Status "Uninstalling service" `
         -PercentComplete (($currentStep / $totalSteps) * 100)
     $uninstallServiceScript = Join-Path $RootDir "scripts\uninstall-service.bat"
-    Invoke-ScriptIfExist `
+    Invoke-RequiredScript `
         -ScriptPath $uninstallServiceScript `
         -Description "Removing Windows Service" `
         -Emoji "⚡"
     Write-Information ""
 
-    # 3. Restore NVIDIA preferences
+    # 4. Restore NVIDIA preferences
     $currentStep++
     Write-Progress `
         -Activity "Uninstalling Sunshine" `
@@ -489,14 +581,14 @@ if ($Action -eq "install") {
         -Emoji "🎮"
     Write-Information ""
 
-    # 4. Update PATH (remove)
+    # 5. Update PATH (remove)
     $currentStep++
     Write-Progress `
         -Activity "Uninstalling Sunshine" `
         -Status "Cleaning up system PATH" `
         -PercentComplete (($currentStep / $totalSteps) * 100)
     $updatePathScript = Join-Path $RootDir "scripts\update-path.bat"
-    Invoke-ScriptIfExist `
+    Invoke-RequiredScript `
         -ScriptPath $updatePathScript `
         -Arguments "remove" `
         -Description "Removing from PATH" `
@@ -504,10 +596,17 @@ if ($Action -eq "install") {
     Write-Information ""
 
     Write-Progress -Activity "Uninstalling Sunshine" -Completed
-    Write-FramedText `
-        -Message "✓ Sunshine uninstallation completed successfully!" `
-        -Level "Success"
+    if ($script:SetupFailures.Count -eq 0) {
+        Write-FramedText `
+            -Message "✓ Sunshine uninstallation completed successfully!" `
+            -Level "Success"
+    } else {
+        Write-LogMessage -Message "Sunshine uninstallation completed with required-step failures: $($script:SetupFailures -join '; ')" -Level "Error"
+    }
 }
 
 Write-Information ""
+if ($script:SetupFailures.Count -gt 0) {
+    exit 1
+}
 exit 0

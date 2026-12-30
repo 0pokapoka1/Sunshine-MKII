@@ -905,6 +905,13 @@ namespace system_tray {
     if (worker.joinable() && worker.get_id() != std::this_thread::get_id()) {
       worker.join();
     }
+
+    // The Qt tray library installs a process-wide message handler that forwards
+    // Qt diagnostics to Sunshine's logger. Remove it after the tray worker has
+    // stopped so Qt teardown cannot call into logging during static destruction.
+    if (!worker.joinable()) {
+      tray_set_log_callback(nullptr);
+    }
     return 0;
   }
 

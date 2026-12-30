@@ -1,6 +1,166 @@
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
      xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
   <Fragment>
+    <!-- Preserve Foundation Sunshine's existing install root on the first migration.
+         Later MSI major upgrades continue using CPack's existing InstallLocation search. -->
+    <Property Id="FOUNDATION_INSTALL_ROOT" Secure="yes">
+      <RegistrySearch Id="SearchFoundationInstallDir"
+                      Root="HKLM"
+                      Key="SOFTWARE\AlkaidLab\Sunshine"
+                      Name="InstallDir"
+                      Type="directory"
+                      Bitness="always64">
+        <DirectorySearch Id="VerifyFoundationInstallRoot" Path="[FOUNDATION_INSTALL_ROOT]" />
+      </RegistrySearch>
+    </Property>
+    <Property Id="FOUNDATION_INSTALL_ROOT_32" Secure="yes">
+      <RegistrySearch Id="SearchFoundationInstallDir32"
+                      Root="HKLM"
+                      Key="SOFTWARE\AlkaidLab\Sunshine"
+                      Name="InstallDir"
+                      Type="directory"
+                      Bitness="always32">
+        <DirectorySearch Id="VerifyFoundationInstallRoot32" Path="[FOUNDATION_INSTALL_ROOT_32]" />
+      </RegistrySearch>
+    </Property>
+    <Property Id="FOUNDATION_SUNSHINE_SERVICE" Secure="yes">
+      <RegistrySearch Id="SearchFoundationSunshineService"
+                      Root="HKLM"
+                      Key="SYSTEM\CurrentControlSet\Services\SunshineService"
+                      Name="ImagePath"
+                      Type="raw"
+                      Bitness="always64" />
+    </Property>
+    <Property Id="FOUNDATION_LEGACY_SERVICE" Secure="yes">
+      <RegistrySearch Id="SearchFoundationLegacyService"
+                      Root="HKLM"
+                      Key="SYSTEM\CurrentControlSet\Services\sunshinesvc"
+                      Name="ImagePath"
+                      Type="raw"
+                      Bitness="always64" />
+    </Property>
+    <Property Id="FOUNDATION_INNO_UNINSTALL" Secure="yes">
+      <RegistrySearch Id="SearchFoundationInnoUninstall"
+                      Root="HKLM"
+                      Key="Software\Microsoft\Windows\CurrentVersion\Uninstall\{B16E5C0D-7B8A-4E3B-9F1A-2D4C6E8F0A1B}_is1"
+                      Name="UninstallString"
+                      Type="raw"
+                      Bitness="always64" />
+    </Property>
+    <Property Id="FOUNDATION_NSIS_UNINSTALL" Secure="yes">
+      <RegistrySearch Id="SearchFoundationNsisUninstall"
+                      Root="HKLM"
+                      Key="Software\Microsoft\Windows\CurrentVersion\Uninstall\Sunshine"
+                      Name="UninstallString"
+                      Type="raw"
+                      Bitness="always64" />
+    </Property>
+    <Property Id="FOUNDATION_NSIS_UNINSTALL_32" Secure="yes">
+      <RegistrySearch Id="SearchFoundationNsisUninstall32"
+                      Root="HKLM"
+                      Key="Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\Sunshine"
+                      Name="UninstallString"
+                      Type="raw"
+                      Bitness="always64" />
+    </Property>
+    <util:CloseApplication Id="CloseFoundationSunshineGui"
+                             Target="sunshine-gui.exe"
+                             CloseMessage="no"
+                             ElevatedCloseMessage="yes"
+                             Timeout="10"
+                             TerminateProcess="0"
+                             RebootPrompt="no"
+                             Condition="(FOUNDATION_INSTALL_ROOT OR FOUNDATION_INSTALL_ROOT_32 OR FOUNDATION_SUNSHINE_SERVICE OR FOUNDATION_LEGACY_SERVICE) AND NOT WIX_UPGRADE_DETECTED AND NOT Installed" />
+    <util:CloseApplication Id="CloseFoundationSunshine"
+                             Target="sunshine.exe"
+                             CloseMessage="no"
+                             ElevatedCloseMessage="yes"
+                             Timeout="10"
+                             TerminateProcess="0"
+                             RebootPrompt="no"
+                             Condition="(FOUNDATION_INSTALL_ROOT OR FOUNDATION_INSTALL_ROOT_32 OR FOUNDATION_SUNSHINE_SERVICE OR FOUNDATION_LEGACY_SERVICE) AND NOT WIX_UPGRADE_DETECTED AND NOT Installed" />
+
+    <SetProperty Action="SetFoundationInstallRoot64"
+                 Id="INSTALL_ROOT"
+                 Value="[FOUNDATION_INSTALL_ROOT]"
+                 Before="CostInitialize"
+                 Sequence="first"
+                 Condition="FOUNDATION_INSTALL_ROOT AND NOT WIX_UPGRADE_DETECTED AND NOT Installed" />
+    <SetProperty Action="SetFoundationInstallRoot32"
+                 Id="INSTALL_ROOT"
+                 Value="[FOUNDATION_INSTALL_ROOT_32]"
+                 Before="CostInitialize"
+                 Sequence="first"
+                 Condition="NOT FOUNDATION_INSTALL_ROOT AND FOUNDATION_INSTALL_ROOT_32 AND NOT WIX_UPGRADE_DETECTED AND NOT Installed" />
+
+    <DirectoryRef Id="INSTALL_ROOT">
+      <Component Id="FoundationSunshineServiceControl" Guid="*" Condition="FOUNDATION_SUNSHINE_SERVICE AND NOT WIX_UPGRADE_DETECTED AND NOT Installed">
+        <RegistryValue Root="HKLM"
+                       Key="Software\LizardByte\Sunshine"
+                       Name="foundation_service_control_current"
+                       Type="integer"
+                       Value="1"
+                       KeyPath="yes" />
+        <ServiceControl Id="StopSunshineServiceBeforeInstall"
+                        Name="SunshineService"
+                        Stop="install"
+                        Wait="yes" />
+      </Component>
+      <Component Id="FoundationLegacyServiceControl" Guid="*" Condition="FOUNDATION_LEGACY_SERVICE AND NOT WIX_UPGRADE_DETECTED AND NOT Installed">
+        <RegistryValue Root="HKLM"
+                       Key="Software\LizardByte\Sunshine"
+                       Name="foundation_service_control_legacy"
+                       Type="integer"
+                       Value="1"
+                       KeyPath="yes" />
+        <ServiceControl Id="StopLegacySunshineServiceBeforeInstall"
+                        Name="sunshinesvc"
+                        Stop="install"
+                        Wait="yes" />
+      </Component>
+      <Component Id="FoundationUninstallerFilesCleanup" Guid="*" Condition="(FOUNDATION_INSTALL_ROOT OR FOUNDATION_INSTALL_ROOT_32 OR FOUNDATION_SUNSHINE_SERVICE OR FOUNDATION_LEGACY_SERVICE) AND NOT WIX_UPGRADE_DETECTED AND NOT Installed">
+        <RegistryValue Root="HKLM"
+                       Key="Software\LizardByte\Sunshine"
+                       Name="foundation_uninstaller_files_cleanup"
+                       Type="integer"
+                       Value="1"
+                       KeyPath="yes" />
+        <RemoveFile Id="RemoveFoundationNsisUninstaller" Name="Uninstall.exe" On="install" />
+        <RemoveFile Id="RemoveFoundationInnoUninstaller" Name="unins000.exe" On="install" />
+        <RemoveFile Id="RemoveFoundationInnoUninstallerData" Name="unins000.dat" On="install" />
+        <RemoveFile Id="RemoveFoundationInnoUninstallerMessage" Name="unins000.msg" On="install" />
+
+      </Component>
+      <Component Id="FoundationInnoUninstallRegistryCleanup" Guid="*" Condition="FOUNDATION_INNO_UNINSTALL AND (FOUNDATION_INSTALL_ROOT OR FOUNDATION_INSTALL_ROOT_32 OR FOUNDATION_SUNSHINE_SERVICE OR FOUNDATION_LEGACY_SERVICE) AND NOT WIX_UPGRADE_DETECTED AND NOT Installed">
+        <RegistryValue Root="HKLM"
+                       Key="Software\LizardByte\Sunshine"
+                       Name="foundation_inno_uninstall_registry_cleanup"
+                       Type="integer"
+                       Value="1"
+                       KeyPath="yes" />
+        <RemoveRegistryKey Id="RemoveFoundationInnoUninstallEntry"
+                           Root="HKLM"
+                           Key="Software\Microsoft\Windows\CurrentVersion\Uninstall\{B16E5C0D-7B8A-4E3B-9F1A-2D4C6E8F0A1B}_is1"
+                           Action="removeOnInstall" />
+      </Component>
+      <Component Id="FoundationNsisUninstallRegistryCleanup" Guid="*" Condition="(FOUNDATION_NSIS_UNINSTALL OR FOUNDATION_NSIS_UNINSTALL_32) AND (FOUNDATION_INSTALL_ROOT OR FOUNDATION_INSTALL_ROOT_32 OR FOUNDATION_SUNSHINE_SERVICE OR FOUNDATION_LEGACY_SERVICE) AND NOT WIX_UPGRADE_DETECTED AND NOT Installed">
+        <RegistryValue Root="HKLM"
+                       Key="Software\LizardByte\Sunshine"
+                       Name="foundation_nsis_uninstall_registry_cleanup"
+                       Type="integer"
+                       Value="1"
+                       KeyPath="yes" />
+        <RemoveRegistryKey Id="RemoveFoundationNsisUninstallEntry"
+                           Root="HKLM"
+                           Key="Software\Microsoft\Windows\CurrentVersion\Uninstall\Sunshine"
+                           Action="removeOnInstall" />
+        <RemoveRegistryKey Id="RemoveFoundationNsisUninstallEntry32"
+                           Root="HKLM"
+                           Key="Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\Sunshine"
+                           Action="removeOnInstall" />
+      </Component>
+    </DirectoryRef>
+
     <StandardDirectory Id="ProgramMenuFolder">
         <Component Id="ApplicationShortcutRoot" Guid="*">
             <Shortcut Id="ApplicationStartMenuShortcutRoot"
@@ -53,27 +213,56 @@
     </StandardDirectory>
 
     <!-- Install: Run sunshine-setup.ps1 with -Action install, add -Silent if UILevel <= 3 (silent/basic UI) -->
-    <CustomAction Id="CA_SunshineInstall" Directory="INSTALL_ROOT" ExeCommand="powershell.exe -NoProfile -ExecutionPolicy Bypass -File &quot;[INSTALL_ROOT]scripts\sunshine-setup.ps1&quot; -Action install" Execute="deferred" Return="ignore" Impersonate="no" />
-    <CustomAction Id="CA_SunshineInstallSilent" Directory="INSTALL_ROOT" ExeCommand="powershell.exe -WindowStyle Hidden -NoProfile -ExecutionPolicy Bypass -File &quot;[INSTALL_ROOT]scripts\sunshine-setup.ps1&quot; -Action install -Silent" Execute="deferred" Return="ignore" Impersonate="no" />
+    <CustomAction Id="CA_SunshineInstall" Directory="INSTALL_ROOT" ExeCommand="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -ExecutionPolicy Bypass -File &quot;[INSTALL_ROOT]scripts\sunshine-setup.ps1&quot; -Action install" Execute="deferred" Return="check" Impersonate="no" />
+    <CustomAction Id="CA_SunshineInstallSilent" Directory="INSTALL_ROOT" ExeCommand="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -WindowStyle Hidden -NoProfile -ExecutionPolicy Bypass -File &quot;[INSTALL_ROOT]scripts\sunshine-setup.ps1&quot; -Action install -Silent" Execute="deferred" Return="check" Impersonate="no" />
 
-    <!-- Uninstall: Run sunshine-setup.ps1 with -Action uninstall, add -Silent if UILevel <= 3 (silent/basic UI) -->
-    <CustomAction Id="CA_SunshineUninstall" Directory="INSTALL_ROOT" ExeCommand="powershell.exe -NoProfile -ExecutionPolicy Bypass -File &quot;[INSTALL_ROOT]scripts\sunshine-setup.ps1&quot; -Action uninstall" Execute="deferred" Return="ignore" Impersonate="no" />
-    <CustomAction Id="CA_SunshineUninstallSilent" Directory="INSTALL_ROOT" ExeCommand="powershell.exe -WindowStyle Hidden -NoProfile -ExecutionPolicy Bypass -File &quot;[INSTALL_ROOT]scripts\sunshine-setup.ps1&quot; -Action uninstall -Silent" Execute="deferred" Return="ignore" Impersonate="no" />
+    <!-- Full uninstall removes the Zako driver. Major upgrades preserve it for reuse. -->
+    <CustomAction Id="CA_SunshineUninstall" Directory="INSTALL_ROOT" ExeCommand="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -ExecutionPolicy Bypass -File &quot;[INSTALL_ROOT]scripts\sunshine-setup.ps1&quot; -Action uninstall" Execute="deferred" Return="check" Impersonate="no" />
+    <CustomAction Id="CA_SunshineUninstallSilent" Directory="INSTALL_ROOT" ExeCommand="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -WindowStyle Hidden -NoProfile -ExecutionPolicy Bypass -File &quot;[INSTALL_ROOT]scripts\sunshine-setup.ps1&quot; -Action uninstall -Silent" Execute="deferred" Return="check" Impersonate="no" />
+    <CustomAction Id="CA_SunshineUninstallUpgrade" Directory="INSTALL_ROOT" ExeCommand="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -ExecutionPolicy Bypass -File &quot;[INSTALL_ROOT]scripts\sunshine-setup.ps1&quot; -Action uninstall -PreserveVmouseDriver" Execute="deferred" Return="check" Impersonate="no" />
+    <CustomAction Id="CA_SunshineUninstallUpgradeSilent" Directory="INSTALL_ROOT" ExeCommand="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -WindowStyle Hidden -NoProfile -ExecutionPolicy Bypass -File &quot;[INSTALL_ROOT]scripts\sunshine-setup.ps1&quot; -Action uninstall -Silent -PreserveVmouseDriver" Execute="deferred" Return="check" Impersonate="no" />
 
-    <!-- Burn supplies its own REINSTALLMODE. Restore the package policy before file costing
-         so replacing a release with an older build still installs sunshine.exe. -->
-    <SetProperty Id="REINSTALLMODE" Value="amus" Before="CostInitialize"
-                 Sequence="both" Condition="WIX_UPGRADE_DETECTED AND NOT Installed" />
+    <!-- Preserve upstream downgrade/repair behavior before MSI file costing. -->
+    <SetProperty Id="REINSTALLMODE"
+                 Value="amus"
+                 Before="CostInitialize"
+                 Sequence="both"
+                 Condition="WIX_UPGRADE_DETECTED AND NOT Installed" />
+
+    <CustomAction Id="ValidateFoundationSunshineServiceRoot"
+                  Directory="System64Folder"
+                  ExeCommand="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoP -C &quot;$r='[INSTALL_ROOT]'.TrimEnd('\'); if((gp HKLM:\SYSTEM\CurrentControlSet\Services\SunshineService ImagePath -EA 0).ImagePath -notlike ('*'+$r+'\tools\sunshinesvc.exe*')){exit 1}&quot;"
+                  Execute="immediate"
+                  Return="check" />
+    <CustomAction Id="ValidateFoundationLegacyServiceRoot"
+                  Directory="System64Folder"
+                  ExeCommand="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoP -C &quot;$r='[INSTALL_ROOT]'.TrimEnd('\'); if((gp HKLM:\SYSTEM\CurrentControlSet\Services\sunshinesvc ImagePath -EA 0).ImagePath -notlike ('*'+$r+'\tools\sunshinesvc.exe*')){exit 1}&quot;"
+                  Execute="immediate"
+                  Return="check" />
+
+    <CustomAction Id="RejectFoundationInstallPathChange"
+                  Error="Use the existing Foundation Sunshine installation directory for the first migration so that settings and Zako data are preserved." />
 
     <InstallExecuteSequence>
+        <Custom Action="RejectFoundationInstallPathChange"
+                 Before="StopServices"
+                 Condition="((FOUNDATION_INSTALL_ROOT AND NOT FOUNDATION_SUNSHINE_SERVICE AND NOT FOUNDATION_LEGACY_SERVICE AND INSTALL_ROOT &lt;&gt; FOUNDATION_INSTALL_ROOT) OR (NOT FOUNDATION_INSTALL_ROOT AND FOUNDATION_INSTALL_ROOT_32 AND NOT FOUNDATION_SUNSHINE_SERVICE AND NOT FOUNDATION_LEGACY_SERVICE AND INSTALL_ROOT &lt;&gt; FOUNDATION_INSTALL_ROOT_32)) AND NOT WIX_UPGRADE_DETECTED AND NOT Installed" />
+        <Custom Action="ValidateFoundationSunshineServiceRoot"
+                 After="RejectFoundationInstallPathChange"
+                 Condition="FOUNDATION_SUNSHINE_SERVICE AND NOT WIX_UPGRADE_DETECTED AND NOT Installed" />
+        <Custom Action="ValidateFoundationLegacyServiceRoot"
+                 After="ValidateFoundationSunshineServiceRoot"
+                 Condition="FOUNDATION_LEGACY_SERVICE AND NOT WIX_UPGRADE_DETECTED AND NOT Installed" />
         <!-- Run installation script after files are installed -->
         <!-- UILevel > 3 means Full UI (interactive), UILevel <= 3 means Silent/Basic UI -->
         <Custom Action="CA_SunshineInstall" After="InstallFiles" Condition="NOT Installed AND UILevel &gt; 3" />
         <Custom Action="CA_SunshineInstallSilent" After="InstallFiles" Condition="NOT Installed AND UILevel &lt;= 3" />
 
         <!-- Run uninstallation script before files are removed -->
-        <Custom Action="CA_SunshineUninstall" Before="RemoveFiles" Condition="REMOVE=&quot;ALL&quot; AND UILevel &gt; 3" />
-        <Custom Action="CA_SunshineUninstallSilent" Before="RemoveFiles" Condition="REMOVE=&quot;ALL&quot; AND UILevel &lt;= 3" />
+        <Custom Action="CA_SunshineUninstall" Before="RemoveFiles" Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE AND UILevel &gt; 3" />
+        <Custom Action="CA_SunshineUninstallSilent" Before="RemoveFiles" Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE AND UILevel &lt;= 3" />
+        <Custom Action="CA_SunshineUninstallUpgrade" Before="RemoveFiles" Condition="REMOVE=&quot;ALL&quot; AND UPGRADINGPRODUCTCODE AND UILevel &gt; 3" />
+        <Custom Action="CA_SunshineUninstallUpgradeSilent" Before="RemoveFiles" Condition="REMOVE=&quot;ALL&quot; AND UPGRADINGPRODUCTCODE AND UILevel &lt;= 3" />
     </InstallExecuteSequence>
 
     <!-- We need this in order to actually run our custom actions, but let's hide it -->
@@ -83,6 +272,11 @@
        <ComponentRef Id="DocumentationShortcut" />
        <ComponentRef Id="WebsiteShortcut" />
        <ComponentRef Id="SupportShortcut" />
+       <ComponentRef Id="FoundationSunshineServiceControl" />
+       <ComponentRef Id="FoundationLegacyServiceControl" />
+       <ComponentRef Id="FoundationUninstallerFilesCleanup" />
+       <ComponentRef Id="FoundationInnoUninstallRegistryCleanup" />
+       <ComponentRef Id="FoundationNsisUninstallRegistryCleanup" />
     </Feature>
   </Fragment>
 </Wix>

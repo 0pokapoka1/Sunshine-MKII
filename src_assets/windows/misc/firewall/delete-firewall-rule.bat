@@ -1,6 +1,11 @@
 @echo off
+setlocal
 
-set RULE_NAME=Sunshine
+set "SCRIPT_PATH=%~dp0delete-firewall-rule.ps1"
+if not exist "%SCRIPT_PATH%" (
+    echo ERROR: Required firewall cleanup script is missing: "%SCRIPT_PATH%"
+    exit /b 1
+)
 
-rem Delete the rule
-netsh advfirewall firewall delete rule name=%RULE_NAME%
+"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "%SCRIPT_PATH%"
+exit /b %ERRORLEVEL%

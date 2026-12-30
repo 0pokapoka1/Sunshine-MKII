@@ -20,7 +20,6 @@ install(TARGETS sunshinesvc RUNTIME DESTINATION "tools" COMPONENT application)
 install(FILES
         "${SUNSHINE_SOURCE_ASSETS_DIR}/windows/misc/sunshine-setup.ps1"
         "${SUNSHINE_SOURCE_ASSETS_DIR}/windows/misc/sunshine-setup-process.ps1"
-        "${SUNSHINE_SOURCE_ASSETS_DIR}/windows/misc/sunshine-update.ps1"
         DESTINATION "scripts"
         COMPONENT assets)
 install(DIRECTORY "${SUNSHINE_SOURCE_ASSETS_DIR}/windows/misc/service/"
@@ -42,6 +41,13 @@ install(DIRECTORY "${SUNSHINE_SOURCE_ASSETS_DIR}/windows/misc/autostart/"
 install(DIRECTORY "${SUNSHINE_SOURCE_ASSETS_DIR}/windows/misc/firewall/"
         DESTINATION "scripts"
         COMPONENT firewall)
+
+# Zako Virtual Mouse driver package (the upstream release is AMD64-only).
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "AMD64")
+    include(${CMAKE_MODULE_PATH}/packaging/zako_vmouse.cmake)
+else()
+    message(STATUS "Zako Virtual Mouse driver packaging is disabled for ${CMAKE_SYSTEM_PROCESSOR}.")
+endif()
 
 # Sunshine assets
 install(DIRECTORY "${SUNSHINE_SOURCE_ASSETS_DIR}/windows/assets/"

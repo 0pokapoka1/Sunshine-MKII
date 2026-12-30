@@ -197,14 +197,46 @@ function Invoke-ScriptIfExist {
         [string]$Emoji = "🔧"
     )
 
+    # Use cmd's /s /c quoted-command form so paths containing spaces remain
+    # one batch-file argument and cmd.exe returns the batch exit code directly.
+    $commandProcessor = Join-Path $env:SystemRoot "System32\cmd.exe"
+    $commandArguments = '/d /s /c ""' + $ScriptPath + '"'
+    if ($Arguments) {
+        $commandArguments += " $Arguments"
+    }
+    $commandArguments += '"'
+
     return Invoke-ExecutableIfExist `
-        -ExecutablePath $ScriptPath `
-        -Arguments $Arguments `
+        -ExecutablePath $commandProcessor `
+        -Arguments $commandArguments `
         -Description $Description `
         -Emoji $Emoji `
         -ExecutableName "Script" `
         -MissingTarget "script" `
         -FailureTarget $ScriptPath
+}
+
+# Execute a required setup script and collect failures for the installer exit code.
+function Invoke-RequiredScript {
+    param(
+        [Parameter(Mandatory=$true)][string]$ScriptPath,
+        [string]$Arguments = "",
+        [string]$Description = "",
+        [string]$Emoji = "🔧"
+    )
+
+    if (-not (Test-Path -LiteralPath $ScriptPath -PathType Leaf)) {
+        Write-LogMessage -Message "Required setup script is missing: $ScriptPath" -Level "Error"
+        $script:SetupFailures.Add("Missing required script: $ScriptPath")
+        throw "Required setup script is missing: $ScriptPath"
+    }
+
+    $result = Invoke-ScriptIfExist -ScriptPath $ScriptPath -Arguments $Arguments -Description $Description -Emoji $Emoji
+    if ($result -ne 0) {
+        $script:SetupFailures.Add("Setup script failed (exit code $result): $ScriptPath")
+        throw "Required setup script failed with exit code ${result}: $ScriptPath"
+    }
+    return $result
 }
 
 # Execute sunshine.exe with arguments if it exists.

@@ -82,6 +82,19 @@ message(STATUS "cpack package directory: ${CPACK_PACKAGE_DIRECTORY}")
 file(COPY "${CMAKE_CURRENT_LIST_DIR}/wix_resources/"
         DESTINATION "${WIX_BUILD_PARENT_DIRECTORY}/")
 
+# CPack's project config is evaluated separately for each generator. Map only
+# the MSI ProductVersion; ZIP metadata, EXE resources, and Burn keep CalVer.
+file(COPY "${CMAKE_CURRENT_LIST_DIR}/windows_msi_version.cmake"
+        DESTINATION "${WIX_BUILD_PARENT_DIRECTORY}")
+configure_file(
+        "${CMAKE_CURRENT_LIST_DIR}/wix_resources/cpack-project-config.cmake.in"
+        "${WIX_BUILD_PARENT_DIRECTORY}/cpack-project-config.cmake"
+        @ONLY
+)
+set(CPACK_PROJECT_CONFIG_FILE
+        "${WIX_BUILD_PARENT_DIRECTORY}/cpack-project-config.cmake"
+)
+
 # Burn's executable needs the same four 16-bit version fields as sunshine.exe.
 # The final CI job combines the two native packages using this bundle definition.
 configure_file(

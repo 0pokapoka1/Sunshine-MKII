@@ -115,6 +115,7 @@ jobs:
           if [[ "${MATRIX_MSYSTEM}" == "ucrt64" ]]; then
             dependencies+=(
               "mingw-w64-${TOOLCHAIN}-MinHook"
+              "mingw-w64-${TOOLCHAIN}-libatomic"
             )
           fi
 
@@ -220,7 +221,7 @@ jobs:
             -DCMAKE_BUILD_TYPE=RelWithDebInfo \
             -DSUNSHINE_ASSETS_DIR=assets \
             -DSUNSHINE_DEFAULT_UPDATE_SOURCE=github \
-            "-DSUNSHINE_DEFAULT_UPDATE_COMMAND=scripts/sunshine-update.ps1 {tag}" \
+            "-DSUNSHINE_DEFAULT_UPDATE_COMMAND=" \
             -DSUNSHINE_PUBLISHER_NAME="LizardByte" \
             -DSUNSHINE_PUBLISHER_WEBSITE="https://app.lizardbyte.dev" \
             -DSUNSHINE_PUBLISHER_ISSUE_URL="https://app.lizardbyte.dev/support"
@@ -547,11 +548,51 @@ jobs:
             exit $process.ExitCode
           }
 
-      - name: Test release-to-PR installs and overlapping setup
+      - name: Test release-to-PR and Foundation migration installs
         if: github.event_name == 'pull_request'
-        timeout-minutes: 10
+        timeout-minutes: 15
         shell: pwsh
         run: ./tests/scripts/test_windows_installer.ps1
+
+      - name: Collect Sunshine setup logs
+        if: failure()
+        shell: pwsh
+        run: |
+          # Deferred MSI custom actions run without impersonation (LocalSystem),
+          # so their TEMP is normally C:\\Windows\\Temp rather than the runner user's TEMP.
+          $setupLogRoots = @(
+            (Join-Path $env:TEMP 'Sunshine\\logs'),
+            (Join-Path $env:WINDIR 'Temp\\Sunshine\\logs')
+          ) | Select-Object -Unique
+          $copied = 0
+          foreach ($setupLogRoot in $setupLogRoots) {
+            if (Test-Path -LiteralPath $setupLogRoot -PathType Container) {
+              $logFolder = [IO.Path]::GetFileName((Split-Path $setupLogRoot -Parent))
+              $destination = Join-Path 'diagnostics\\Sunshine-setup' $logFolder
+              New-Item -ItemType Directory -Path $destination -Force | Out-Null
+              Copy-Item -Path (Join-Path $setupLogRoot '*') -Destination $destination -Recurse -Force
+              $copied++
+              Write-Host "Collected Sunshine setup logs from $setupLogRoot"
+            } else {
+              Write-Host "No Sunshine setup logs found at $setupLogRoot"
+            }
+          }
+          if ($copied -eq 0) {
+            Write-Warning 'No Sunshine setup logs were found in runner-user or LocalSystem TEMP.'
+          }
+
+      - name: Upload Windows installer diagnostics
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: windows-installer-diagnostics
+          path: |
+            *.log
+            packages/**/*.log
+            extracted/**/*.log
+            diagnostics/**/*.log
+          if-no-files-found: warn
+          retention-days: 7
 
       - name: Upload unified Windows installer
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2

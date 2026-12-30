@@ -36,6 +36,10 @@ jobs:
 
           Invoke-Pester -Configuration $config
 
+      - name: Validate Windows installer scripts
+        shell: powershell
+        run: ./tests/windows/test-installer-scripts.ps1
+
       - name: Upload coverage artifact
         if: >-
           always() &&
